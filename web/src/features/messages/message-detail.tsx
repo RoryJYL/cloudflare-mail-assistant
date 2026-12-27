@@ -185,12 +185,12 @@ export function MessageDetail({
         }
         footer={
           query.data ? (
-            <div className="flex w-full items-center gap-2.5">
+            <div className="flex w-full flex-wrap items-center gap-2.5">
               {query.data.hasRaw && (
                 <a
                   href={mailboxApi.rawUrl(query.data.id)}
                   download={`${query.data.id}.eml`}
-                  className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-glaze-pill px-4 text-[13.5px] font-semibold text-glaze-ink no-underline hover:bg-glaze-line/70 ${PRESS_CLASS}`}
+                  className={`inline-flex min-h-10 flex-1 basis-40 items-center justify-center gap-2 rounded-full bg-glaze-pill px-3 text-center text-[13.5px] font-semibold text-glaze-ink no-underline hover:bg-glaze-line/70 ${PRESS_CLASS}`}
                 >
                   <DownloadSimple size={16} weight="bold" aria-hidden="true" />
                   {t("messages.detail.downloadRaw")}
@@ -394,7 +394,7 @@ function Section({
 }) {
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 text-[12px] font-bold tracking-wide text-glaze-subtle uppercase">
           {title}
         </h3>
@@ -751,7 +751,7 @@ function AiReplyCard({
           <span>{t("mailbox.aiReply.sectionTitle")}</span>
         </div>
 
-        <div className="inline-flex items-center gap-0.5 rounded-full bg-glaze-pill p-0.5">
+        <div className="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-inner bg-glaze-pill p-0.5">
           {tones.map((tn) => (
             <button
               key={tn}
@@ -759,7 +759,7 @@ function AiReplyCard({
               aria-pressed={tone === tn}
               onClick={() => setTone(tn)}
               className={cn(
-                "cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors",
+                "min-h-7 cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors",
                 tone === tn
                   ? "bg-glaze-popup text-glaze-ink shadow-xs"
                   : "text-glaze-subtle hover:text-glaze-ink",
@@ -772,7 +772,7 @@ function AiReplyCard({
       </div>
 
       <form
-        className="flex items-center gap-2"
+        className="flex flex-col items-stretch gap-2 min-[480px]:flex-row min-[480px]:items-center"
         onSubmit={(e) => {
           e.preventDefault();
           void generate();
@@ -860,9 +860,13 @@ function MailBodySection({
 
   useEffect(() => {
     if (mode === "html" && data?.html && htmlContainerRef.current) {
-      safeSetMailHtml(htmlContainerRef.current, data.html);
+      safeSetMailHtml(
+        htmlContainerRef.current,
+        data.html,
+        data.remoteImagesShown && remoteImages !== "block",
+      );
     }
-  }, [mode, data?.html]);
+  }, [mode, data?.html, data?.remoteImagesShown, remoteImages]);
 
   return (
     <Section
@@ -883,7 +887,7 @@ function MailBodySection({
       }
     >
       {!hasRaw ? (
-        <div className="rounded-inner bg-glaze-soft p-4 text-[13.5px] leading-6 whitespace-pre-wrap text-glaze-ink">
+        <div className="rounded-inner bg-glaze-soft p-4 text-[13.5px] leading-6 whitespace-pre-wrap text-glaze-ink [overflow-wrap:anywhere]">
           {fallbackText || t("messages.detail.noRaw")}
         </div>
       ) : query.isPending ? (
@@ -901,18 +905,21 @@ function MailBodySection({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-inner bg-glaze-active-bg px-3.5 py-2 text-[12px] text-glaze-active-fg">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <Image size={14} weight="bold" aria-hidden="true" />
-                  {blockedLabel}
+                  <span>
+                    {blockedLabel}
+                    <span className="block">{t("mailbox.body.remoteHint")}</span>
+                  </span>
                 </span>
                 <button
                   type="button"
                   disabled={query.isFetching}
                   onClick={() => setRemoteImages("show")}
-                  className="cursor-pointer rounded-full bg-glaze-popup px-2.5 py-0.5 text-[11.5px] font-bold text-glaze-active-fg shadow-xs hover:brightness-95 disabled:cursor-wait disabled:opacity-60"
+                  className="min-h-8 cursor-pointer rounded-full bg-glaze-popup px-2.5 py-0.5 text-[11.5px] font-bold text-glaze-active-fg shadow-xs hover:brightness-95 disabled:cursor-wait disabled:opacity-60"
                 >
                   {t("mailbox.body.showRemote")}
                 </button>
               </div>
-            ) : decisionSource === "ai" ? (
+            ) : (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-inner bg-glaze-soft px-3.5 py-1.5 text-[12px] text-glaze-muted">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <Sparkle
@@ -921,23 +928,25 @@ function MailBodySection({
                     className="text-glaze-active-icon"
                     aria-hidden="true"
                   />
-                  {t("mailbox.body.remoteShownByAi")}
+                  {decisionSource === "ai"
+                    ? t("mailbox.body.remoteShownByAi")
+                    : t("mailbox.body.remoteShown")}
                 </span>
                 <button
                   type="button"
                   disabled={query.isFetching}
                   onClick={() => setRemoteImages("block")}
-                  className="cursor-pointer rounded-full bg-glaze-popup px-2.5 py-0.5 text-[11.5px] font-semibold text-glaze-label shadow-xs hover:text-glaze-ink disabled:cursor-wait disabled:opacity-60"
+                  className="min-h-8 cursor-pointer rounded-full bg-glaze-popup px-2.5 py-0.5 text-[11.5px] font-semibold text-glaze-label shadow-xs hover:text-glaze-ink disabled:cursor-wait disabled:opacity-60"
                 >
                   {t("mailbox.body.hideRemote")}
                 </button>
               </div>
-            ) : null)}
+            ))}
 
           {mode === "html" && hasHtml ? (
             <div
               ref={htmlContainerRef}
-              className="max-h-[460px] overflow-auto rounded-inner border border-glaze-line/60 bg-glaze-popup p-4 text-[13.5px] leading-6 text-glaze-ink [&_a]:text-glaze-active-icon [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-glaze-line [&_blockquote]:pl-3 [&_img]:max-w-full [&_pre]:overflow-x-auto"
+              className="max-h-[460px] overflow-auto rounded-inner border border-glaze-line/60 bg-glaze-popup p-4 text-[13.5px] leading-6 text-glaze-ink [&_a]:text-glaze-active-icon [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-glaze-line [&_blockquote]:pl-3 [&_img]:max-w-full [overflow-wrap:anywhere] [&_pre]:overflow-x-auto"
             />
           ) : (
             <pre className="m-0 max-h-[460px] overflow-auto rounded-inner bg-glaze-soft p-4 font-sans text-[13.5px] leading-6 whitespace-pre-wrap text-glaze-ink [overflow-wrap:anywhere]">
@@ -956,10 +965,10 @@ function MailBodySection({
                     key={att.id}
                     href={mailboxApi.attachmentUrl(messageId, att.id)}
                     download={att.filename}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-glaze-pill px-3 py-1.5 text-[12px] font-semibold text-glaze-ink no-underline transition-colors hover:bg-glaze-active-bg hover:text-glaze-active-fg"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-glaze-pill px-3 py-1.5 text-[12px] font-semibold text-glaze-ink no-underline transition-colors hover:bg-glaze-active-bg hover:text-glaze-active-fg"
                   >
                     <Paperclip size={13} weight="bold" aria-hidden="true" />
-                    <span className="max-w-[200px] truncate">{att.filename}</span>
+                    <span className="min-w-0 max-w-[200px] truncate">{att.filename}</span>
                     <span className="font-glaze-mono text-[11px] text-glaze-muted">
                       ({Math.max(1, Math.round(att.size / 1024))} KB)
                     </span>

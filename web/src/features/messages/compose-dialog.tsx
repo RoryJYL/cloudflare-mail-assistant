@@ -17,6 +17,7 @@ import {
   useUpdateDraft,
   useUploadAttachment,
 } from "@/api";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -85,6 +86,7 @@ export function ComposeDialog({
   const toast = useToast();
   const formId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const ccRef = useRef<HTMLInputElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
   const subjectRef = useRef<HTMLInputElement>(null);
 
@@ -108,6 +110,15 @@ export function ComposeDialog({
   const [undoSnapshot, setUndoSnapshot] = useState<{ subject: string; textBody: string } | null>(
     null,
   );
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [saved, setSaved] = useState<{
+    to: string;
+    cc: string;
+    title: string;
+    body: string;
+    files: DraftAttachment[];
+  } | null>(null);
+  const [ccError, setCcError] = useState<string | null>(null);
   const [toError, setToError] = useState<string | null>(null);
   const [subjectError, setSubjectError] = useState<string | null>(null);
   const [dialogNotice, setDialogNotice] = useState<{
@@ -115,6 +126,32 @@ export function ComposeDialog({
     message: string;
   } | null>(null);
   const [idemKey, setIdemKey] = useState(() => crypto.randomUUID());
+
+  const snapshot = (title = subject, body = textBody) => ({
+    to: toInput,
+    cc: ccInput,
+    title,
+    body,
+    files: attachments,
+  });
+  const dirty =
+    open &&
+    saved !== null &&
+    (saved.to !== toInput ||
+      saved.cc !== ccInput ||
+      saved.title !== subject ||
+      saved.body !== textBody ||
+      saved.files.length !== attachments.length ||
+      saved.files.some((file, index) => file.id !== attachments[index]?.id));
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
 
   useEffect(() => {
     if (!open) return;
@@ -124,6 +161,15 @@ export function ComposeDialog({
     setThreadId(d?.threadId ?? seed?.threadId ?? null);
     const initialTo = formatAddressList(d?.to ?? seed?.to);
     const initialCc = formatAddressList(d?.cc ?? seed?.cc);
+    setSaved({
+      to: initialTo,
+      cc: initialCc,
+      title: d?.subject ?? seed?.subject ?? "",
+      body: d?.textBody ?? seed?.textBody ?? "",
+      files: d?.attachments ?? [],
+    });
+    setConfirmDiscard(false);
+    setCcError(null);
     setToInput(initialTo);
     setCcInput(initialCc);
     setShowCc(Boolean(initialCc));
@@ -165,14 +211,15 @@ export function ComposeDialog({
     };
   }
 
-  /** Returns false and focuses the To field when any To/Cc entry is malformed. */
-  function checkRecipientsFormat(): boolean {
-    if (parseAddressList(toInput).invalid || parseAddressList(ccInput).invalid) {
-      setToError(t("mailbox.compose.invalidRecipient"));
-      toRef.current?.focus();
-      return false;
-    }
-    return true;
+  function checkRecipientsFormat(required = false): boolean {
+    const to = parseAddressList(toInput);
+    const cc = parseAddressList(ccInput);
+    const invalidTo = to.invalid || (required && !to.valid.length);
+    setToError(invalidTo ? t("mailbox.compose.invalidRecipient") : null);
+    setCcError(cc.invalid ? t("mailbox.compose.invalidCc") : null);
+    if (invalidTo) toRef.current?.focus();
+    else if (cc.invalid) ccRef.current?.focus();
+    return !invalidTo && !cc.invalid;
   }
 
   // Throws RecipientFormatError instead of saving: persisting only the valid
@@ -182,9 +229,11 @@ export function ComposeDialog({
     const payload = buildDraftPayload();
     if (draftId) {
       const updated = await updateDraft.mutateAsync({ id: draftId, payload });
+      setSaved(snapshot());
       return updated.id;
     }
     const created = await createDraft.mutateAsync(payload);
+    setSaved(snapshot());
     setDraftId(created.id);
     return created.id;
   }
@@ -207,7 +256,7 @@ export function ComposeDialog({
 
   async function handlePolish(instructionOverride?: string) {
     const instr = (instructionOverride ?? polishInstruction).trim();
-    if (!instr) return;
+    if (busy || !instr) return;
     setDialogNotice(null);
     try {
       const prev = { subject, textBody };
@@ -217,6 +266,7 @@ export function ComposeDialog({
         instruction: instr,
         applyToDraft: true,
       });
+      setSaved(snapshot(res.polished.subject, res.polished.textBody));
       setUndoSnapshot(prev);
       setSubject(res.polished.subject);
       setTextBody(res.polished.textBody);
@@ -257,14 +307,9 @@ export function ComposeDialog({
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setDialogNotice(null);
+    if (busy || !checkRecipientsFormat(true)) return;
     const parsedTo = parseAddressList(toInput);
     const parsedCc = parseAddressList(ccInput);
-
-    if (!parsedTo.valid.length || parsedTo.invalid || (ccInput.trim() && parsedCc.invalid)) {
-      setToError(t("mailbox.compose.invalidRecipient"));
-      toRef.current?.focus();
-      return;
-    }
     if (!subject.trim()) {
       setSubjectError(t("mailbox.compose.subjectRequired"));
       subjectRef.current?.focus();
@@ -304,280 +349,334 @@ export function ComposeDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next && sending) return;
+        if (!next && busy) return;
+        if (!next && dirty) {
+          setConfirmDiscard(true);
+          return;
+        }
         onOpenChange(next);
       }}
       title={isReply ? t("mailbox.compose.replyTitle") : t("mailbox.compose.newTitle")}
       maxWidth="640px"
+      initialFocus={toRef}
     >
       <form
         id={formId}
         method="post"
         onSubmit={handleSubmit}
-        className="flex flex-col gap-3.5"
+        aria-busy={busy}
+        onKeyDown={(event) => {
+          // Enter in an address or subject field must not implicitly send mail.
+          if (
+            event.key === "Enter" &&
+            event.target instanceof HTMLInputElement &&
+            !event.nativeEvent.isComposing
+          )
+            event.preventDefault();
+        }}
         noValidate
       >
-        <Field invalid={Boolean(toError)}>
-          <div className="flex items-center justify-between">
-            <FieldLabel htmlFor={`${formId}-to`}>{t("mailbox.compose.toLabel")}</FieldLabel>
-            {!showCc && (
-              <button
-                type="button"
-                onClick={() => setShowCc(true)}
-                className="cursor-pointer text-[12px] font-semibold text-glaze-active-icon hover:underline"
-              >
-                {t("mailbox.compose.showCc")}
-              </button>
-            )}
-          </div>
-          <Input
-            ref={toRef}
-            id={`${formId}-to`}
-            name="to"
-            type="text"
-            autoComplete="email"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            aria-invalid={toError ? true : undefined}
-            value={toInput}
-            placeholder={t("mailbox.compose.toPlaceholder")}
-            onChange={(e) => {
-              setToInput(e.target.value);
-              if (toError) setToError(null);
-              resetIdempotency();
-            }}
-            onBlur={() => {
-              if (!toInput.trim()) return;
-              const p = parseAddressList(toInput);
-              if (!p.valid.length || p.invalid) setToError(t("mailbox.compose.invalidRecipient"));
-            }}
-          />
-          {toError && (
-            <p role="alert" className="m-0 text-[12px] font-medium text-glaze-danger-fg">
-              {toError}
-            </p>
-          )}
-        </Field>
-
-        {showCc && (
-          <Field>
-            <FieldLabel htmlFor={`${formId}-cc`}>{t("mailbox.compose.ccLabel")}</FieldLabel>
+        <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-3.5 border-0 p-0">
+          <Field invalid={Boolean(toError)}>
+            <div className="flex items-center justify-between">
+              <FieldLabel htmlFor={`${formId}-to`}>{t("mailbox.compose.toLabel")}</FieldLabel>
+              {!showCc && (
+                <button
+                  type="button"
+                  onClick={() => setShowCc(true)}
+                  className="min-h-7 cursor-pointer text-[12px] font-semibold text-glaze-active-icon hover:underline"
+                >
+                  {t("mailbox.compose.showCc")}
+                </button>
+              )}
+            </div>
             <Input
-              id={`${formId}-cc`}
-              name="cc"
+              ref={toRef}
+              id={`${formId}-to`}
+              name="to"
               type="text"
-              autoComplete="email"
+              autoComplete="off"
               autoCorrect="off"
               autoCapitalize="none"
               spellCheck={false}
-              value={ccInput}
+              required
+              aria-describedby={toError ? `${formId}-to-error` : undefined}
+              aria-invalid={toError ? true : undefined}
+              value={toInput}
               placeholder={t("mailbox.compose.toPlaceholder")}
               onChange={(e) => {
-                setCcInput(e.target.value);
+                setToInput(e.target.value);
+                if (toError) setToError(null);
+                resetIdempotency();
+              }}
+              onBlur={() => {
+                if (!toInput.trim()) return;
+                const p = parseAddressList(toInput);
+                if (!p.valid.length || p.invalid) setToError(t("mailbox.compose.invalidRecipient"));
+              }}
+            />
+            {toError && (
+              <p
+                id={`${formId}-to-error`}
+                role="alert"
+                className="m-0 text-[12px] font-medium text-glaze-danger-fg"
+              >
+                {toError}
+              </p>
+            )}
+          </Field>
+
+          {showCc && (
+            <Field invalid={Boolean(ccError)}>
+              <FieldLabel htmlFor={`${formId}-cc`}>{t("mailbox.compose.ccLabel")}</FieldLabel>
+              <Input
+                ref={ccRef}
+                aria-invalid={ccError ? true : undefined}
+                aria-describedby={ccError ? `${formId}-cc-error` : undefined}
+                id={`${formId}-cc`}
+                name="cc"
+                type="text"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={ccInput}
+                placeholder={t("mailbox.compose.toPlaceholder")}
+                onChange={(e) => {
+                  setCcError(null);
+                  setCcInput(e.target.value);
+                  resetIdempotency();
+                }}
+              />
+              {ccError && (
+                <p
+                  id={`${formId}-cc-error`}
+                  role="alert"
+                  className="m-0 text-[12px] font-medium text-glaze-danger-fg"
+                >
+                  {ccError}
+                </p>
+              )}
+            </Field>
+          )}
+
+          <Field invalid={Boolean(subjectError)}>
+            <FieldLabel htmlFor={`${formId}-subject`}>
+              {t("mailbox.compose.subjectLabel")}
+            </FieldLabel>
+            <Input
+              ref={subjectRef}
+              id={`${formId}-subject`}
+              name="subject"
+              type="text"
+              required
+              aria-describedby={subjectError ? `${formId}-subject-error` : undefined}
+              aria-invalid={subjectError ? true : undefined}
+              value={subject}
+              placeholder={t("mailbox.compose.subjectPlaceholder")}
+              onChange={(e) => {
+                setSubject(e.target.value);
+                if (subjectError) setSubjectError(null);
+                resetIdempotency();
+              }}
+            />
+            {subjectError && (
+              <p
+                id={`${formId}-subject-error`}
+                role="alert"
+                className="m-0 text-[12px] font-medium text-glaze-danger-fg"
+              >
+                {subjectError}
+              </p>
+            )}
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor={`${formId}-body`}>{t("mailbox.compose.bodyLabel")}</FieldLabel>
+            <Textarea
+              id={`${formId}-body`}
+              name="body"
+              rows={7}
+              value={textBody}
+              placeholder={t("mailbox.compose.bodyPlaceholder")}
+              onChange={(e) => {
+                setTextBody(e.target.value);
                 resetIdempotency();
               }}
             />
           </Field>
-        )}
 
-        <Field invalid={Boolean(subjectError)}>
-          <FieldLabel htmlFor={`${formId}-subject`}>{t("mailbox.compose.subjectLabel")}</FieldLabel>
-          <Input
-            ref={subjectRef}
-            id={`${formId}-subject`}
-            name="subject"
-            type="text"
-            required
-            aria-invalid={subjectError ? true : undefined}
-            value={subject}
-            placeholder={t("mailbox.compose.subjectPlaceholder")}
-            onChange={(e) => {
-              setSubject(e.target.value);
-              if (subjectError) setSubjectError(null);
-              resetIdempotency();
-            }}
-          />
-          {subjectError && (
-            <p role="alert" className="m-0 text-[12px] font-medium text-glaze-danger-fg">
-              {subjectError}
-            </p>
-          )}
-        </Field>
+          {/* AI Polish Bar */}
+          <div className="flex flex-col gap-2 rounded-inner border border-glaze-line/70 bg-glaze-soft p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-glaze-active-fg">
+                <Sparkle size={14} weight="fill" aria-hidden="true" />
+                {t("mailbox.compose.polishTitle")}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    [t("mailbox.compose.polishShorter"), "精简篇幅，保留核心信息"],
+                    [t("mailbox.compose.polishFormal"), "改为更正式、专业的商务邮件语气"],
+                    [t("mailbox.compose.polishToEn"), "Translate into natural business English"],
+                    [t("mailbox.compose.polishToZh"), "翻译为自然得体的中文邮件"],
+                  ] as const
+                ).map(([label, prompt]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={busy || !textBody.trim()}
+                    onClick={() => void handlePolish(prompt)}
+                    className="cursor-pointer rounded-full bg-glaze-pill px-2.5 py-1 text-[11.5px] font-semibold text-glaze-label transition-colors hover:bg-glaze-active-bg hover:text-glaze-active-fg disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {label}
+                  </button>
+                ))}
+                {undoSnapshot && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubject(undoSnapshot.subject);
+                      setTextBody(undoSnapshot.textBody);
+                      resetIdempotency();
+                      setUndoSnapshot(null);
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-glaze-pill px-2.5 py-1 text-[11.5px] font-semibold text-glaze-muted hover:text-glaze-ink"
+                  >
+                    <ArrowCounterClockwise size={12} weight="bold" aria-hidden="true" />
+                    {t("mailbox.compose.undoPolish")}
+                  </button>
+                )}
+              </div>
+            </div>
 
-        <Field>
-          <FieldLabel htmlFor={`${formId}-body`}>{t("mailbox.compose.bodyLabel")}</FieldLabel>
-          <Textarea
-            id={`${formId}-body`}
-            name="body"
-            rows={7}
-            value={textBody}
-            placeholder={t("mailbox.compose.bodyPlaceholder")}
-            onChange={(e) => {
-              setTextBody(e.target.value);
-              resetIdempotency();
-            }}
-          />
-        </Field>
-
-        {/* AI Polish Bar */}
-        <div className="flex flex-col gap-2 rounded-inner border border-glaze-line/70 bg-glaze-soft p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-glaze-active-fg">
-              <Sparkle size={14} weight="fill" aria-hidden="true" />
-              {t("mailbox.compose.polishTitle")}
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  [t("mailbox.compose.polishShorter"), "精简篇幅，保留核心信息"],
-                  [t("mailbox.compose.polishFormal"), "改为更正式、专业的商务邮件语气"],
-                  [t("mailbox.compose.polishToEn"), "Translate into natural business English"],
-                  [t("mailbox.compose.polishToZh"), "翻译为自然得体的中文邮件"],
-                ] as const
-              ).map(([label, prompt]) => (
-                <button
-                  key={label}
-                  type="button"
-                  disabled={busy || !textBody.trim()}
-                  onClick={() => void handlePolish(prompt)}
-                  className="cursor-pointer rounded-full bg-glaze-pill px-2.5 py-1 text-[11.5px] font-semibold text-glaze-label transition-colors hover:bg-glaze-active-bg hover:text-glaze-active-fg disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {label}
-                </button>
-              ))}
-              {undoSnapshot && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSubject(undoSnapshot.subject);
-                    setTextBody(undoSnapshot.textBody);
-                    setUndoSnapshot(null);
-                  }}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-glaze-pill px-2.5 py-1 text-[11.5px] font-semibold text-glaze-muted hover:text-glaze-ink"
-                >
-                  <ArrowCounterClockwise size={12} weight="bold" aria-hidden="true" />
-                  {t("mailbox.compose.undoPolish")}
-                </button>
-              )}
+            <div className="flex items-center gap-2">
+              <label htmlFor={`${formId}-polish`} className="sr-only">
+                {t("mailbox.compose.polishTitle")}
+              </label>
+              <Input
+                id={`${formId}-polish`}
+                name="polishInstruction"
+                surface="white"
+                value={polishInstruction}
+                placeholder={t("mailbox.compose.polishPlaceholder")}
+                onChange={(e) => setPolishInstruction(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void handlePolish();
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={busy || !polishInstruction.trim()}
+                onClick={() => void handlePolish()}
+              >
+                <Sparkle size={14} weight="fill" aria-hidden="true" />
+                {polishDraft.isPending
+                  ? t("mailbox.compose.polishingBtn")
+                  : t("mailbox.compose.polishBtn")}
+              </Button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <label htmlFor={`${formId}-polish`} className="sr-only">
-              {t("mailbox.compose.polishTitle")}
-            </label>
-            <Input
-              id={`${formId}-polish`}
-              name="polishInstruction"
-              surface="white"
-              value={polishInstruction}
-              placeholder={t("mailbox.compose.polishPlaceholder")}
-              onChange={(e) => setPolishInstruction(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  void handlePolish();
-                }
-              }}
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={busy || !polishInstruction.trim()}
-              onClick={() => void handlePolish()}
-            >
-              <Sparkle size={14} weight="fill" aria-hidden="true" />
-              {polishDraft.isPending
-                ? t("mailbox.compose.polishingBtn")
-                : t("mailbox.compose.polishBtn")}
-            </Button>
-          </div>
-        </div>
-
-        {/* Attachments */}
-        {attachments.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {attachments.map((att) => (
-              <span
-                key={att.id}
-                className="inline-flex items-center gap-1.5 rounded-full bg-glaze-pill px-3 py-1 text-[12px] font-medium text-glaze-ink"
-              >
-                <Paperclip size={13} weight="bold" aria-hidden="true" />
-                <span className="max-w-[180px] truncate">{att.filename}</span>
-                <button
-                  type="button"
-                  aria-label={`${t("common.clear")} ${att.filename}`}
-                  onClick={() => {
-                    setAttachments((prev) => prev.filter((x) => x.id !== att.id));
-                    resetIdempotency();
-                  }}
-                  className="ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full text-glaze-subtle hover:bg-glaze-line hover:text-glaze-ink"
+          {/* Attachments */}
+          {attachments.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {attachments.map((att) => (
+                <span
+                  key={att.id}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-glaze-pill px-3 py-1 text-[12px] font-medium text-glaze-ink"
                 >
-                  <X size={11} weight="bold" aria-hidden="true" />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
+                  <Paperclip size={13} weight="bold" aria-hidden="true" />
+                  <span className="max-w-[180px] truncate">{att.filename}</span>
+                  <button
+                    type="button"
+                    aria-label={`${t("common.clear")} ${att.filename}`}
+                    onClick={() => {
+                      setAttachments((prev) => prev.filter((x) => x.id !== att.id));
+                      resetIdempotency();
+                    }}
+                    className="ml-0.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-glaze-subtle hover:bg-glaze-line hover:text-glaze-ink"
+                  >
+                    <X size={11} weight="bold" aria-hidden="true" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
 
-        {dialogNotice && (
-          <p
-            role={dialogNotice.kind === "error" ? "alert" : "status"}
-            className={
-              dialogNotice.kind === "error"
-                ? "m-0 rounded-inner bg-glaze-danger-bg px-3.5 py-2.5 text-[13px] font-medium text-glaze-danger-fg"
-                : "m-0 rounded-inner bg-glaze-active-bg px-3.5 py-2 text-[12.5px] font-medium text-glaze-active-fg"
-            }
-          >
-            {dialogNotice.message}
-          </p>
-        )}
-
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              className="sr-only"
-              onChange={(e) => void handleFileSelect(e.target.files)}
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              onClick={() => fileInputRef.current?.click()}
+          {dialogNotice && (
+            <p
+              role={dialogNotice.kind === "error" ? "alert" : "status"}
+              className={
+                dialogNotice.kind === "error"
+                  ? "m-0 rounded-inner bg-glaze-danger-bg px-3.5 py-2.5 text-[13px] font-medium text-glaze-danger-fg"
+                  : "m-0 rounded-inner bg-glaze-active-bg px-3.5 py-2 text-[12.5px] font-medium text-glaze-active-fg"
+              }
             >
-              <Paperclip size={15} weight="bold" aria-hidden="true" />
-              {uploadAtt.isPending
-                ? t("mailbox.compose.uploadingBtn")
-                : t("mailbox.compose.attachBtn")}
-            </Button>
-          </div>
+              {dialogNotice.message}
+            </p>
+          )}
 
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={busy}
-              onClick={() => void handleSaveDraft()}
-            >
-              <FloppyDisk size={15} weight="bold" aria-hidden="true" />
-              {savingDraft
-                ? t("mailbox.compose.savingDraftBtn")
-                : t("mailbox.compose.saveDraftBtn")}
-            </Button>
-            <Button type="submit" variant="primary" disabled={sending || uploadAtt.isPending}>
-              <PaperPlaneTilt size={15} weight="fill" aria-hidden="true" />
-              {sending ? t("mailbox.compose.sendingBtn") : t("mailbox.compose.sendBtn")}
-            </Button>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => void handleFileSelect(e.target.files)}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={busy}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Paperclip size={15} weight="bold" aria-hidden="true" />
+                {uploadAtt.isPending
+                  ? t("mailbox.compose.uploadingBtn")
+                  : t("mailbox.compose.attachBtn")}
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void handleSaveDraft()}
+              >
+                <FloppyDisk size={15} weight="bold" aria-hidden="true" />
+                {savingDraft
+                  ? t("mailbox.compose.savingDraftBtn")
+                  : t("mailbox.compose.saveDraftBtn")}
+              </Button>
+              <Button type="submit" variant="primary" disabled={busy}>
+                <PaperPlaneTilt size={15} weight="fill" aria-hidden="true" />
+                {sending ? t("mailbox.compose.sendingBtn") : t("mailbox.compose.sendBtn")}
+              </Button>
+            </div>
           </div>
-        </div>
+        </fieldset>
       </form>
+      <AlertDialog
+        open={confirmDiscard}
+        onOpenChange={setConfirmDiscard}
+        title={t("mailbox.compose.discardTitle")}
+        description={t("mailbox.compose.discardDescription")}
+        cancelLabel={t("mailbox.compose.keepEditing")}
+        confirmLabel={t("mailbox.compose.discard")}
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          onOpenChange(false);
+        }}
+      />
     </Dialog>
   );
 }

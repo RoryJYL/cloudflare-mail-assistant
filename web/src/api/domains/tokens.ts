@@ -32,6 +32,7 @@ export function useApiTokens(enabled = true) {
 export function useCreateApiToken() {
   const client = useQueryClient();
   return useMutation({
+    gcTime: 0,
     mutationFn: (payload: CreateTokenPayload) => tokensApi.create(payload),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: tokensKeys.all });

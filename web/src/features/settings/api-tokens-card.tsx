@@ -47,11 +47,18 @@ export function ApiTokensCard() {
   const [name, setName] = useState("");
   const [pubKey, setPubKey] = useState("");
   const [scopes, setScopes] = useState<Set<ApiScope>>(() => new Set(DEFAULT_APP_SCOPES));
+  const [revealed, setRevealed] = useState(false);
   const [newlyCreated, setNewlyCreated] = useState<CreatedApiToken | null>(null);
   // Private half of a generated test keypair; never sent to the server. Shown once
   // next to the issued token, because every /api/v1 request must be signed with it.
   const [testKey, setTestKey] = useState<{ publicKey: string; privateKey: string } | null>(null);
   const [createdPrivateKey, setCreatedPrivateKey] = useState<string | null>(null);
+
+  function dismissSecrets() {
+    setRevealed(false);
+    setNewlyCreated(null);
+    setCreatedPrivateKey(null);
+  }
 
   function toggleScope(s: ApiScope, checked: boolean) {
     setScopes((prev) => {
@@ -88,6 +95,8 @@ export function ApiTokensCard() {
         devicePublicKey: pubKey.trim(),
         scopes: [...scopes],
       });
+      create.reset();
+      setRevealed(false);
       setNewlyCreated(res);
       setCreatedPrivateKey(
         testKey && testKey.publicKey === pubKey.trim() ? testKey.privateKey : null,
@@ -109,8 +118,7 @@ export function ApiTokensCard() {
     try {
       await revoke.mutateAsync(id);
       if (newlyCreated?.id === id) {
-        setNewlyCreated(null);
-        setCreatedPrivateKey(null);
+        dismissSecrets();
       }
       toast({ title: t("settings.tokens.revokeSuccess"), status: "normal" });
     } catch (err) {
@@ -166,7 +174,7 @@ export function ApiTokensCard() {
               <button
                 type="button"
                 onClick={() => void generateTestKey()}
-                className="cursor-pointer text-[11.5px] font-semibold text-glaze-active-icon hover:underline"
+                className="min-h-7 cursor-pointer text-[11.5px] font-semibold text-glaze-active-icon hover:underline"
               >
                 {t("settings.tokens.generateDemoKey")}
               </button>
@@ -181,7 +189,10 @@ export function ApiTokensCard() {
               spellCheck={false}
               value={pubKey}
               placeholder={t("settings.tokens.pubKeyPlaceholder")}
-              onChange={(e) => setPubKey(e.target.value)}
+              onChange={(e) => {
+                setTestKey(null);
+                setPubKey(e.target.value);
+              }}
             />
           </Field>
         </div>
@@ -216,17 +227,17 @@ export function ApiTokensCard() {
       </form>
 
       {newlyCreated && (
-        <div
-          role="status"
-          className="flex flex-col gap-2 rounded-inner border border-glaze-accent/40 bg-glaze-active-bg p-4"
-        >
-          <span className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-glaze-active-fg">
+        <div className="flex flex-col gap-2 rounded-inner border border-glaze-accent/40 bg-glaze-active-bg p-4">
+          <span
+            role="status"
+            className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-glaze-active-fg"
+          >
             <Key size={15} weight="fill" aria-hidden="true" />
             {t("settings.tokens.createdTitle")}
           </span>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <code className="rounded bg-glaze-popup px-3 py-1.5 font-glaze-mono text-[12.5px] font-semibold text-glaze-ink [overflow-wrap:anywhere]">
-              {newlyCreated.token}
+              {revealed ? newlyCreated.token : "••••••••••••"}
             </code>
             <Button
               type="button"
@@ -235,7 +246,7 @@ export function ApiTokensCard() {
               onClick={() => void copy(newlyCreated.token, t("settings.tokens.copiedToken"))}
             >
               <Copy size={14} weight="bold" aria-hidden="true" />
-              {t("common.copy")}
+              {t("settings.tokens.copyToken")}
             </Button>
           </div>
           {createdPrivateKey && (
@@ -245,7 +256,7 @@ export function ApiTokensCard() {
               </span>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <code className="min-w-0 flex-1 rounded bg-glaze-popup px-3 py-1.5 font-glaze-mono text-[12px] text-glaze-ink [overflow-wrap:anywhere]">
-                  {createdPrivateKey}
+                  {revealed ? createdPrivateKey : "••••••••••••"}
                 </code>
                 <Button
                   type="button"
@@ -256,11 +267,24 @@ export function ApiTokensCard() {
                   }
                 >
                   <Copy size={14} weight="bold" aria-hidden="true" />
-                  {t("common.copy")}
+                  {t("settings.tokens.copyPrivateKey")}
                 </Button>
               </div>
             </>
           )}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setRevealed((v) => !v)}
+            >
+              {revealed ? t("settings.tokens.mask") : t("settings.tokens.reveal")}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={dismissSecrets}>
+              {t("settings.tokens.dismiss")}
+            </Button>
+          </div>
         </div>
       )}
 

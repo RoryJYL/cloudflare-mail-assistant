@@ -191,7 +191,7 @@ export function MessagesSection({
         </p>
       ) : items.length === 0 && !query.isError ? (
         <div className="flex flex-col items-center gap-3 rounded-inner bg-glaze-soft py-10 text-center text-glaze-muted">
-          <p className="m-0 text-[14px] font-medium">
+          <p role="status" className="m-0 text-[14px] font-medium">
             {filtered ? t("messages.emptyFiltered") : t("mailbox.emptyView")}
           </p>
           {filtered ? (

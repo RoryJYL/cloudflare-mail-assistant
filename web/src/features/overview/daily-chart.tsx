@@ -1,6 +1,6 @@
 import type { StatsResponse } from "@server/dashboard/contract";
 import { cn } from "cn";
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Tile } from "@/components/ui/tile";
 import { resolveLocale } from "@/i18n";
@@ -40,7 +40,14 @@ export function DailyChart({ stats, className }: { stats: StatsResponse; classNa
   );
   const scale = niceScale(Math.max(0, ...rows.map((r) => r.total)));
   const [active, setActive] = useState<number | null>(null);
-  const tooltipId = useId();
+  const selected = active !== null && rows[active] ? active : rows.length - 1;
+  const day = rows[selected];
+  const summary =
+    day &&
+    [
+      t("overview.chart.tooltipTotal", { day: day.day, count: formatNumber(day.total, locale) }),
+      ...SERIES.map((a) => `${actionLabel(a)} ${day[a]}`),
+    ].join(", ");
 
   return (
     <Tile size="f" tone="white" className={cn("flex flex-col justify-between gap-4", className)}>
@@ -78,47 +85,79 @@ export function DailyChart({ stats, className }: { stats: StatsResponse; classNa
                 style={{ bottom: `${(v / scale.max) * 100}%` }}
               />
             ))}
-            <ol
-              aria-label={t("overview.chart.barsAria")}
-              className="relative m-0 flex h-full list-none items-stretch p-0"
-            >
+            <div className="relative flex h-full items-stretch rounded-inner focus-within:ring-2 focus-within:ring-glaze-accent">
               {rows.map((r, i) => (
-                <li key={r.day} className="flex min-w-0 flex-1">
-                  <button
-                    type="button"
-                    aria-label={`${shortDay(r.day)}: ${SERIES.map((a) => `${actionLabel(a)} ${r[a]}`).join(", ")}`}
-                    aria-describedby={active === i ? tooltipId : undefined}
-                    onMouseEnter={() => setActive(i)}
-                    onMouseLeave={() => setActive(null)}
-                    onFocus={() => setActive(i)}
-                    onBlur={() => setActive(null)}
-                    onClick={() => setActive(active === i ? null : i)}
-                    className="group flex h-full w-full cursor-pointer flex-col items-center justify-end rounded-[10px] px-0.5 transition-colors outline-none hover:bg-glaze-soft focus-visible:bg-glaze-active-bg focus-visible:ring-2 focus-visible:ring-glaze-accent"
-                  >
-                    <Bar row={r} max={scale.max} />
-                  </button>
-                </li>
+                <div
+                  key={r.day}
+                  aria-hidden="true"
+                  className={cn(
+                    "flex min-w-0 flex-1 items-end justify-center rounded-lg px-0.5",
+                    active === i && "bg-glaze-active-bg",
+                  )}
+                >
+                  <Bar row={r} max={scale.max} />
+                </div>
               ))}
-            </ol>
-            {active !== null && rows[active] && (
-              <DayTooltip
-                id={tooltipId}
-                row={rows[active]}
-                index={active}
-                count={rows.length}
-                locale={locale}
+              <input
+                type="range"
+                min={0}
+                max={rows.length - 1}
+                value={selected}
+                aria-label={t("overview.chart.barsAria")}
+                aria-valuetext={summary}
+                className="absolute inset-0 m-0 h-full w-full cursor-crosshair opacity-0"
+                style={{ "--day-width": `${100 / rows.length}%` } as React.CSSProperties}
+                data-chart-slider=""
+                onChange={(e) => setActive(e.currentTarget.valueAsNumber)}
+                onFocus={() => setActive(selected)}
+                onBlur={() => setActive(null)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setActive(null);
+                }}
+                onPointerMove={(e) => {
+                  if (e.pointerType !== "mouse" || e.buttons) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setActive(
+                    Math.min(
+                      rows.length - 1,
+                      Math.max(0, Math.floor(((e.clientX - rect.left) * rows.length) / rect.width)),
+                    ),
+                  );
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType === "mouse" && !e.currentTarget.matches(":focus-visible"))
+                    setActive(null);
+                }}
               />
+            </div>
+            {active !== null && rows[active] && (
+              <DayTooltip row={rows[active]} index={active} count={rows.length} locale={locale} />
             )}
           </div>
 
           <span />
-          <ol aria-hidden="true" className="m-0 flex list-none p-0 pt-2">
+          <ol aria-hidden="true" className="@container m-0 flex h-7 list-none p-0 pt-2">
             {rows.map((r, i) => (
               <li
                 key={r.day}
-                className="min-w-0 flex-1 text-center font-glaze-mono text-[11px] whitespace-nowrap text-glaze-subtle tabular-nums"
+                className="relative min-w-0 flex-1 font-glaze-mono text-[11px] whitespace-nowrap text-glaze-subtle tabular-nums"
               >
-                {showDayLabel(i, rows.length) ? shortDay(r.day) : ""}
+                {showDayLabel(i, rows.length) && (
+                  <span
+                    className={cn(
+                      "absolute top-0 w-fit",
+                      i === rows.length - 1
+                        ? "right-0"
+                        : i === 0
+                          ? ""
+                          : "left-1/2 -translate-x-1/2",
+                      (rows.length - 1 - i) % (rows.length > 10 ? 10 : 2) !== 0 &&
+                        "@max-[350px]:hidden",
+                    )}
+                  >
+                    {shortDay(r.day)}
+                  </span>
+                )}
               </li>
             ))}
           </ol>
@@ -147,13 +186,11 @@ function Bar({ row, max }: { row: DayRow; max: number }) {
 }
 
 function DayTooltip({
-  id,
   row,
   index,
   count,
   locale,
 }: {
-  id: string;
   row: DayRow;
   index: number;
   count: number;
@@ -161,16 +198,15 @@ function DayTooltip({
 }) {
   const { t } = useTranslation();
   const center = ((index + 0.5) / count) * 100;
-  const leftHalf = center <= 50;
+
   return (
     <div
-      id={id}
-      role="tooltip"
+      aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute top-0 z-20 min-w-[164px] px-3.5 py-2.5 text-[12px]",
+        "pointer-events-none absolute top-0 z-20 w-44 max-w-full px-3.5 py-2.5 text-[12px]",
         POPUP_SURFACE,
       )}
-      style={leftHalf ? { left: `${center}%` } : { right: `${100 - center}%` }}
+      style={{ left: `clamp(0px, calc(${center}% - 5.5rem), 100% - 11rem)` }}
     >
       <div className="mb-1.5 font-glaze-display font-bold text-glaze-ink">
         {t("overview.chart.tooltipTotal", {

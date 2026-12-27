@@ -25,12 +25,12 @@ export function LanguageSwitcher() {
       trigger={
         <button
           type="button"
-          aria-label={t("header.language")}
+          aria-label={`${t("header.language")} · ${LOCALE_SHORT[current]}`}
           title={t("header.language")}
           className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-glaze-soft px-2.5 text-[12px] font-semibold text-glaze-label transition-colors outline-none hover:bg-glaze-soft-hover hover:text-glaze-ink focus-visible:ring-2 focus-visible:ring-glaze-accent"
         >
           <Translate size={16} weight="duotone" aria-hidden="true" />
-          <span>{LOCALE_SHORT[current]}</span>
+          <span className="hidden min-[360px]:inline">{LOCALE_SHORT[current]}</span>
         </button>
       }
     />

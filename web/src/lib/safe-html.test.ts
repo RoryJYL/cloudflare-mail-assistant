@@ -231,6 +231,20 @@ describe("sanitizeNodeTree", () => {
     vi.unstubAllGlobals();
   });
 
+  it("默认仅保留内嵌位图，外部图片须显式允许", () => {
+    const doc = new FakeDocument();
+    const root = doc.el("body", {}, [
+      doc.el("div", {}, [
+        doc.el("img", { src: "https://cdn.example.com/logo.png", alt: "Logo" }),
+        doc.el("img", { src: "data:image/png;base64,iVBORw0KGgo=" }),
+      ]),
+    ]);
+    sanitizeNodeTree(root as unknown as ParentNode);
+    expect(serializeNodes(root._children)).toBe(
+      '<div><img alt="Logo"></img><img src="data:image/png;base64,iVBORw0KGgo="></img></div>',
+    );
+  });
+
   it("拆解未知包裹元素并保留安全的子元素与文本", () => {
     const doc = new FakeDocument();
     const root = doc.el("body", {}, [
@@ -335,7 +349,7 @@ describe("sanitizeNodeTree", () => {
       ),
     ]);
 
-    sanitizeNodeTree(root as unknown as ParentNode);
+    sanitizeNodeTree(root as unknown as ParentNode, true);
 
     expect(serializeNodes(root._children)).toBe(
       '<table width="100%" cellpadding="4"><tr><td colspan="2" valign="top">' +

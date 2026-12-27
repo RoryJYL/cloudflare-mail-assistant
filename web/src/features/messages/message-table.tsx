@@ -57,18 +57,20 @@ export function MessageTable({
       density="comfortable"
       stickyHeader
       regionLabel={t("messages.tableAria")}
+      containerClassName="mail-list"
+      data-mailbox="inbox"
       className="min-w-[680px]"
     >
       <TableHeader>
         <TableRow>
-          <TableHead scope="col" sticky className="w-16 pr-0">
+          <TableHead scope="col" sticky className="w-20 pr-0">
             <input
               ref={headerCheckRef}
               type="checkbox"
               checked={allChecked}
               onChange={onToggleAll}
               aria-label={t("messages.selectAllAria")}
-              className="h-4 w-4 cursor-pointer rounded border-glaze-line accent-glaze-accent"
+              className="size-6 shrink-0 cursor-pointer accent-glaze-accent"
             />
           </TableHead>
           <TableHead scope="col" sticky>
@@ -114,7 +116,7 @@ export function MessageTable({
               className="group"
             >
               <TableCell
-                className="w-16 pr-0"
+                className="w-20 pr-0"
                 onClick={(e) => {
                   e.stopPropagation();
                 }}
@@ -125,18 +127,18 @@ export function MessageTable({
                     checked={checked}
                     onChange={() => onToggleCheck(m.id)}
                     aria-label={t("messages.selectRowAria", { subject })}
-                    className="h-4 w-4 cursor-pointer rounded border-glaze-line accent-glaze-accent"
+                    className="size-6 shrink-0 cursor-pointer accent-glaze-accent"
                   />
                   <button
                     type="button"
-                    aria-label={m.isStarred ? t("mailbox.unstar") : t("mailbox.star")}
+                    aria-label={`${m.isStarred ? t("mailbox.unstar") : t("mailbox.star")} · ${subject}`}
                     aria-pressed={m.isStarred}
                     onClick={() => onToggleStar(m.id, !m.isStarred)}
                     className={cn(
-                      "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent",
+                      "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent",
                       m.isStarred
                         ? "text-amber-500 hover:text-amber-600"
-                        : "text-glaze-subtle opacity-60 hover:text-glaze-ink hover:opacity-100 group-hover:opacity-100",
+                        : "text-glaze-subtle hover:text-glaze-ink",
                     )}
                   >
                     <Star size={15} weight={m.isStarred ? "fill" : "bold"} aria-hidden="true" />
@@ -155,12 +157,19 @@ export function MessageTable({
                   <button
                     type="button"
                     title={subject}
+                    aria-label={[
+                      unread && t("mailbox.unread"),
+                      subject,
+                      m.hasAttachments && t("mailbox.hasAttachments"),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                     onClick={(e) => {
                       e.stopPropagation();
                       onOpen(m.id);
                     }}
                     className={cn(
-                      "min-w-0 cursor-pointer truncate rounded-md text-left text-[14px] transition-colors outline-none hover:text-glaze-active-icon focus-visible:ring-2 focus-visible:ring-glaze-accent",
+                      "min-h-7 min-w-0 flex-1 cursor-pointer truncate rounded-md text-left text-[14px] transition-colors outline-none hover:text-glaze-active-icon focus-visible:ring-2 focus-visible:ring-glaze-accent",
                       unread ? "font-bold text-glaze-ink" : "font-medium text-glaze-ink/90",
                     )}
                   >
@@ -205,12 +214,12 @@ export function MessageTable({
                           e.stopPropagation();
                           onCopyValue(label, value);
                         }}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-glaze-active-bg px-2.5 py-0.5 font-glaze-mono text-[11.5px] font-semibold text-glaze-active-fg transition-colors hover:brightness-95 focus-visible:ring-2 focus-visible:ring-glaze-accent"
+                        className="inline-flex min-h-7 max-w-full cursor-pointer items-center gap-1 rounded-full bg-glaze-active-bg px-2.5 py-0.5 font-glaze-mono text-[11.5px] font-semibold text-glaze-active-fg transition-colors hover:brightness-95 focus-visible:ring-2 focus-visible:ring-glaze-accent"
                       >
-                        <span className="font-sans text-[11px] font-medium text-glaze-active-icon">
+                        <span className="shrink-0 font-sans text-[11px] font-medium text-glaze-active-fg">
                           {label}
                         </span>
-                        <span>{value}</span>
+                        <span className="truncate">{value}</span>
                         <Copy size={11} weight="bold" aria-hidden="true" />
                       </button>
                     ))}

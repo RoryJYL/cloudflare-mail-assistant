@@ -46,7 +46,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           <BaseInput
             ref={ref}
             className={cn(
-              'h-full w-full bg-transparent text-glaze-ink outline-none placeholder:text-glaze-subtle disabled:cursor-not-allowed disabled:opacity-50',
+              'h-full w-full min-w-0 bg-transparent text-glaze-ink outline-none placeholder:text-glaze-subtle disabled:cursor-not-allowed disabled:opacity-50',
               className,
             )}
             {...props}

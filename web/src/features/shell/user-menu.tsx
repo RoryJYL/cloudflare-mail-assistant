@@ -36,17 +36,21 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
       trigger={
         <button
           type="button"
-          aria-label={email ? t("header.accountMenuFor", { email }) : t("header.accountMenu")}
+          title={email ? t("header.accountMenuFor", { email }) : t("header.accountMenu")}
           className={cn(
             "inline-flex cursor-pointer items-center gap-2 rounded-full bg-glaze-soft text-glaze-ink transition-colors outline-none hover:bg-glaze-soft-hover focus-visible:ring-2 focus-visible:ring-glaze-accent",
-            compact ? "h-9 w-9 justify-center p-0" : "h-9 pr-2.5 pl-1",
+            compact ? "h-9 w-9 justify-center p-0" : "h-9 justify-center px-1 sm:pr-2.5",
           )}
         >
-          <Avatar fallback={initial} hue="periwinkle" size="sm" />
+          <span className="sr-only">{t("header.accountMenu")} </span>
+          <span aria-hidden="true">
+            <Avatar fallback={initial} hue="periwinkle" size="sm" />
+          </span>
           {!compact && (
             <>
-              <span className="hidden max-w-28 truncate text-[12.5px] font-semibold sm:inline">
+              <span className="sr-only sm:not-sr-only sm:max-w-28 sm:truncate sm:text-[12.5px] sm:font-semibold">
                 {shortName}
+                {email && <span className="sr-only">{email.slice(shortName.length)}</span>}
               </span>
               <CaretUpDown
                 size={12}

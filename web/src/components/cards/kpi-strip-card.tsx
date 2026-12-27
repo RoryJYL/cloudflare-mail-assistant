@@ -24,9 +24,9 @@ export function KpiStripCard({
         {metrics.slice(0, 4).map((m, i) => {
           const content = (
             <>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <span className="text-[13px] font-semibold text-glaze-muted">{m.label}</span>
-                <StatusPill status={m.status} label={m.delta} showDot={false} size="sm" />
+                {m.delta && <StatusPill status={m.status} label={m.delta} showDot={false} size="sm" />}
               </div>
               <div className="mt-2 font-glaze-display text-[34px] leading-none font-extrabold tracking-[-0.03em] text-glaze-ink tabular-nums">
                 {m.value}
@@ -44,7 +44,7 @@ export function KpiStripCard({
                 <button
                   type="button"
                   onClick={m.onClick}
-                  className="-m-2 flex w-[calc(100%+16px)] cursor-pointer flex-col rounded-inner p-2 text-left transition-colors outline-none hover:bg-glaze-soft focus-visible:ring-2 focus-visible:ring-glaze-accent"
+                  className="flex w-full cursor-pointer flex-col rounded-inner text-left transition-colors outline-none hover:bg-glaze-soft focus-visible:ring-2 focus-visible:ring-glaze-accent"
                 >
                   {content}
                 </button>

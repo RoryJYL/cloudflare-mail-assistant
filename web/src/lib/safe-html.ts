@@ -9,7 +9,7 @@
  * elements whose content is code, CSS or embedded documents are removed with
  * their content.
  *
- * The tree is first cleaned inertly via DOMParser; when the native
+ * The tree is cleaned in inert template content before any resources can load; when the native
  * `Element.prototype.setHTML` exists it is still used for the final insert.
  */
 
@@ -150,9 +150,14 @@ const DROP_WITH_CONTENT = new Set([
 const ALLOWED_ELEMENT_SET = new Set<string>(ALLOWED_ELEMENTS);
 const ALLOWED_ATTR_SET = new Set<string>(ALLOWED_ATTRIBUTES);
 
-export function safeSetMailHtml(container: HTMLElement, untrustedHtml: string): void {
-  const doc = new DOMParser().parseFromString(untrustedHtml, "text/html");
-  sanitizeNodeTree(doc.body);
+export function safeSetMailHtml(
+  container: HTMLElement,
+  untrustedHtml: string,
+  allowRemoteImages = false,
+): void {
+  const template = container.ownerDocument.createElement("template");
+  template.innerHTML = untrustedHtml;
+  sanitizeNodeTree(template.content, allowRemoteImages);
 
   if ("setHTML" in Element.prototype) {
     (
@@ -162,19 +167,23 @@ export function safeSetMailHtml(container: HTMLElement, untrustedHtml: string): 
           options?: { sanitizer?: { elements: readonly string[]; attributes: readonly string[] } },
         ): void;
       }
-    ).setHTML(doc.body.innerHTML, {
+    ).setHTML(template.innerHTML, {
       sanitizer: {
         elements: ALLOWED_ELEMENTS,
         attributes: ALLOWED_ATTRIBUTES,
       },
     });
   } else {
-    container.replaceChildren(extractChildren(doc.body, doc));
+    container.replaceChildren(template.content);
+  }
+  // A blocked image should leave readable alternate text, not a broken icon.
+  for (const image of container.querySelectorAll<HTMLImageElement>("img:not([src])")) {
+    image.replaceWith(image.alt || "");
   }
   hardenLinks(container);
 }
 
-export function sanitizeNodeTree(root: ParentNode): void {
+export function sanitizeNodeTree(root: ParentNode, allowRemoteImages = false): void {
   for (const node of Array.from(root.childNodes)) {
     if (node.nodeType === Node.TEXT_NODE) continue;
     if (node.nodeType !== Node.ELEMENT_NODE) {
@@ -188,7 +197,7 @@ export function sanitizeNodeTree(root: ParentNode): void {
       continue;
     }
     // Clean the subtree first so unwrapped children are already safe.
-    sanitizeNodeTree(el);
+    sanitizeNodeTree(el, allowRemoteImages);
     if (!ALLOWED_ELEMENT_SET.has(tag)) {
       el.replaceWith(extractChildren(el, el.ownerDocument));
       continue;
@@ -196,6 +205,13 @@ export function sanitizeNodeTree(root: ParentNode): void {
     for (const attr of Array.from(el.attributes)) {
       const name = attr.name.toLowerCase();
       if (!ALLOWED_ATTR_SET.has(name)) {
+        el.removeAttribute(attr.name);
+        continue;
+      }
+      if (
+        name === "src" &&
+        (tag !== "img" || (!allowRemoteImages && !/^data:/i.test(attr.value.trim())))
+      ) {
         el.removeAttribute(attr.name);
         continue;
       }

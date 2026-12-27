@@ -31,7 +31,7 @@ export function Sidebar({ page }: { page: Page }) {
     <GlazeSidebar
       variant="floating"
       collapsible="icon"
-      mobileTitle={t("brand.name")}
+      mobileTitle={t("header.mainNav")}
       className="top-0 h-[calc(100%-16px)]"
     >
       <SidebarHeader

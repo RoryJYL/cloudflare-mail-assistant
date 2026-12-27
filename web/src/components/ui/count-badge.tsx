@@ -19,7 +19,9 @@ export function CountBadge({
       ? { backgroundColor: 'var(--glaze-cta-bg)', color: 'var(--glaze-cta-fg)' }
       : hue === 'neutral'
         ? { backgroundColor: 'var(--glaze-n50)', color: 'var(--glaze-n700)' }
-        : { backgroundColor: HUE_PALETTES[hue][500], color: '#FFFFFF' }
+        : hue === 'coral'
+          ? { backgroundColor: 'var(--glaze-danger-bg)', color: 'var(--glaze-danger-fg)' }
+          : { backgroundColor: HUE_PALETTES[hue][500], color: '#FFFFFF' }
 
   return (
     <span

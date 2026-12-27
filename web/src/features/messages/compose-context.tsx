@@ -1,5 +1,22 @@
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
-import { ComposeDialog, type ComposeSeed } from "./compose-dialog";
+import {
+  createContext,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { ComposeLoadFailure } from "@/components/load-failure";
+import type { ComposeSeed } from "./compose-dialog";
+
+const ComposeDialog = lazy(() =>
+  import("./compose-dialog")
+    .then((m) => ({ default: m.ComposeDialog }))
+    .catch(() => ({ default: ComposeLoadFailure })),
+);
 
 interface ComposeContextValue {
   openCompose: (seed?: ComposeSeed) => void;
@@ -8,12 +25,11 @@ interface ComposeContextValue {
 const ComposeContext = createContext<ComposeContextValue | null>(null);
 
 export function ComposeProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   const [seed, setSeed] = useState<ComposeSeed | null>(null);
-  const [open, setOpen] = useState(false);
 
   const openCompose = useCallback((nextSeed: ComposeSeed = {}) => {
     setSeed(nextSeed);
-    setOpen(true);
   }, []);
 
   const value = useMemo(() => ({ openCompose }), [openCompose]);
@@ -21,7 +37,26 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
   return (
     <ComposeContext.Provider value={value}>
       {children}
-      <ComposeDialog open={open} seed={seed} onOpenChange={setOpen} />
+      {seed && (
+        <Suspense
+          fallback={
+            <div
+              role="status"
+              className="fixed top-4 left-1/2 z-50 -translate-x-1/2 rounded-full bg-glaze-popup px-4 py-2 text-glaze-ink shadow-md"
+            >
+              {t("common.loading")}
+            </div>
+          }
+        >
+          <ComposeDialog
+            open
+            seed={seed}
+            onOpenChange={(next) => {
+              if (!next) setSeed(null);
+            }}
+          />
+        </Suspense>
+      )}
     </ComposeContext.Provider>
   );
 }

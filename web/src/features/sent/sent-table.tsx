@@ -50,18 +50,20 @@ export function SentTable({
       density="comfortable"
       stickyHeader
       regionLabel={t("outbox.sentTableAria")}
+      containerClassName="mail-list"
+      data-mailbox="sent"
       className="min-w-[640px]"
     >
       <TableHeader>
         <TableRow>
-          <TableHead scope="col" sticky className="w-16 pr-0">
+          <TableHead scope="col" sticky className="w-20 pr-0">
             <input
               ref={headerCheckRef}
               type="checkbox"
               checked={allChecked}
               onChange={onToggleAll}
               aria-label={t("messages.selectAllAria")}
-              className="h-4 w-4 cursor-pointer rounded border-glaze-line accent-glaze-accent"
+              className="size-6 shrink-0 cursor-pointer accent-glaze-accent"
             />
           </TableHead>
           <TableHead scope="col" sticky className="w-[220px]">
@@ -92,7 +94,7 @@ export function SentTable({
               className="group"
             >
               <TableCell
-                className="w-16 pr-0"
+                className="w-20 pr-0"
                 onClick={(e) => {
                   e.stopPropagation();
                 }}
@@ -103,18 +105,18 @@ export function SentTable({
                     checked={checked}
                     onChange={() => onToggleCheck(m.id)}
                     aria-label={t("messages.selectRowAria", { subject })}
-                    className="h-4 w-4 cursor-pointer rounded border-glaze-line accent-glaze-accent"
+                    className="size-6 shrink-0 cursor-pointer accent-glaze-accent"
                   />
                   <button
                     type="button"
-                    aria-label={m.isStarred ? t("mailbox.unstar") : t("mailbox.star")}
+                    aria-label={`${m.isStarred ? t("mailbox.unstar") : t("mailbox.star")} · ${subject}`}
                     aria-pressed={m.isStarred}
                     onClick={() => onToggleStar(m.id, !m.isStarred)}
                     className={cn(
-                      "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent",
+                      "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent",
                       m.isStarred
                         ? "text-amber-500 hover:text-amber-600"
-                        : "text-glaze-subtle opacity-60 hover:text-glaze-ink hover:opacity-100 group-hover:opacity-100",
+                        : "text-glaze-subtle hover:text-glaze-ink",
                     )}
                   >
                     <Star size={15} weight={m.isStarred ? "fill" : "bold"} aria-hidden="true" />
@@ -136,11 +138,14 @@ export function SentTable({
                   <button
                     type="button"
                     title={subject}
+                    aria-label={[subject, m.hasAttachments && t("mailbox.hasAttachments")]
+                      .filter(Boolean)
+                      .join(" · ")}
                     onClick={(e) => {
                       e.stopPropagation();
                       onOpen(m.id);
                     }}
-                    className="min-w-0 cursor-pointer truncate rounded-md text-left text-[14px] font-semibold text-glaze-ink transition-colors outline-none hover:text-glaze-active-icon focus-visible:ring-2 focus-visible:ring-glaze-accent"
+                    className="min-h-7 min-w-0 flex-1 cursor-pointer truncate rounded-md text-left text-[14px] font-semibold text-glaze-ink transition-colors outline-none hover:text-glaze-active-icon focus-visible:ring-2 focus-visible:ring-glaze-accent"
                   >
                     {subject}
                   </button>

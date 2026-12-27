@@ -63,8 +63,8 @@
   --glaze-n100: #E8EBF0;
   --glaze-n150: #EEF0F3;
   --glaze-n300: #CDD3DD;
-  --glaze-n500: #8A90A0;
-  --glaze-n600: #6B7280;
+  --glaze-n500: #626B7C;
+  --glaze-n600: #5C6576;
   --glaze-n700: #5B6170;
   --glaze-n900: #1B1F27;
   --glaze-brand-fg: #123A5C;
@@ -209,7 +209,7 @@
     --glaze-n100: #2F3A4F;
     --glaze-n150: #232B3A;
     --glaze-n300: #3E4B64;
-    --glaze-n500: #7E8A9F;
+    --glaze-n500: #A2AEC2;
     --glaze-n600: #9DA8BC;
     --glaze-n700: #BCC5D6;
     --glaze-n900: #EEF2F8;
@@ -338,7 +338,7 @@
   --glaze-n100: #2F3A4F;
   --glaze-n150: #232B3A;
   --glaze-n300: #3E4B64;
-  --glaze-n500: #7E8A9F;
+  --glaze-n500: #A2AEC2;
   --glaze-n600: #9DA8BC;
   --glaze-n700: #BCC5D6;
   --glaze-n900: #EEF2F8;
@@ -1031,5 +1031,28 @@ h3 {
   }
   ::-webkit-scrollbar-track {
     background: var(--glaze-scrollbar-track);
+  }
+}
+
+/* Match the native range thumb to one day so pointer and bar positions agree. */
+[data-chart-slider] {
+  appearance: none;
+}
+
+[data-chart-slider]::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--day-width);
+  height: 1px;
+}
+
+[data-chart-slider]::-moz-range-thumb {
+  width: var(--day-width);
+  height: 1px;
+  border: 0;
+}
+
+@media (pointer: coarse) {
+  :is(input, textarea, select):not([type="checkbox"], [type="radio"]) {
+    font-size: max(16px, 1rem);
   }
 }

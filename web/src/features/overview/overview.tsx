@@ -12,7 +12,7 @@ export function OverviewPanels({ stats }: { stats: StatsResponse }) {
 
   return (
     <Grid>
-      <DailyChart stats={stats} className="col-span-full lg:col-span-3" />
+      <DailyChart key={stats.range} stats={stats} className="col-span-full lg:col-span-3" />
 
       <GlanceStatusCard stats={stats} />
 
@@ -21,6 +21,7 @@ export function OverviewPanels({ stats }: { stats: StatsResponse }) {
           {t("overview.byCategory")}
         </h2>
         <BreakdownList
+          total={stats.total}
           items={stats.byCategory.map((c) => ({
             key: c.category ?? "none",
             label: categoryLabel(c.category),
@@ -35,6 +36,7 @@ export function OverviewPanels({ stats }: { stats: StatsResponse }) {
           {t("overview.byPath")}
         </h2>
         <BreakdownList
+          total={stats.total}
           items={stats.byPath.map((p) => ({
             key: p.path,
             label: pathLabel(p.path),

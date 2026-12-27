@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import { X } from '@phosphor-icons/react'
@@ -14,6 +15,7 @@ export interface DialogProps {
   description?: React.ReactNode
   children?: React.ReactNode
   footer?: React.ReactNode
+  initialFocus?: React.RefObject<HTMLElement | null>
   maxWidth?: string
 }
 
@@ -25,8 +27,10 @@ export function Dialog({
   description,
   children,
   footer,
+  initialFocus,
   maxWidth = '480px',
 }: DialogProps) {
+  const { t } = useTranslation()
   return (
     <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <BaseDialog.Trigger render={trigger} />}
@@ -34,7 +38,8 @@ export function Dialog({
         <BaseDialog.Backdrop className="glaze-dialog-backdrop fixed inset-0 z-50" />
         <BaseDialog.Viewport className="fixed inset-0 z-50 flex flex-col overflow-y-auto p-4">
           <BaseDialog.Popup
-            className="glaze-dialog-popup m-auto w-full shrink-0 rounded-tile border border-glaze-line/60 bg-glaze-popup p-6 outline-none"
+            initialFocus={initialFocus}
+            className="glaze-dialog-popup m-auto w-full shrink-0 rounded-tile border border-glaze-line/60 bg-glaze-popup p-4 outline-none sm:p-6"
             style={{ maxWidth }}
           >
             <div className="flex items-start justify-between gap-4">
@@ -49,7 +54,7 @@ export function Dialog({
                 )}
               </div>
               <BaseDialog.Close
-                aria-label="关闭"
+                aria-label={t('common.close')}
                 className={cn(
                   'inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-glaze-pill text-glaze-label hover:bg-glaze-line hover:text-glaze-ink',
                   PRESS_CLASS,

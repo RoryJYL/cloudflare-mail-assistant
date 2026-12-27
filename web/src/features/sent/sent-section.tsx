@@ -43,14 +43,16 @@ export function SentSection({
   const batch = useBatchMessages();
   const patch = usePatchMessage();
 
+  const [composing, setComposing] = useState(false);
   const [q, setQ] = useState(filters.q);
   useEffect(() => setQ(filters.q), [filters.q]);
   useEffect(() => {
+    if (composing) return;
     const next = q.trim();
     if (next === filters.q) return;
     const tId = setTimeout(() => onChange({ q: next }, { replace: true }), 300);
     return () => clearTimeout(tId);
-  }, [q, filters.q, onChange]);
+  }, [q, filters.q, onChange, composing]);
 
   const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   const filtered = hasActiveOutboxFilters(filters);
@@ -170,6 +172,8 @@ export function SentSection({
               spellCheck={false}
               placeholder={t("outbox.searchPlaceholder")}
               value={q}
+              onCompositionStart={() => setComposing(true)}
+              onCompositionEnd={() => setComposing(false)}
               onChange={(e) => setQ(e.target.value)}
               leadingIcon={
                 <MagnifyingGlass size={16} weight="bold" className="text-glaze-subtle" />
@@ -248,7 +252,7 @@ export function SentSection({
         </p>
       ) : items.length === 0 && !query.isError ? (
         <div className="flex flex-col items-center gap-3 rounded-inner bg-glaze-soft py-12 text-center text-glaze-muted">
-          <p className="m-0 text-[14px] font-medium">
+          <p role="status" className="m-0 text-[14px] font-medium">
             {filtered
               ? t("messages.emptyFiltered")
               : filters.view === "sent"

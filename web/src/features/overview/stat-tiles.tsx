@@ -53,7 +53,7 @@ export function StatTiles({ stats }: { stats: StatsResponse | undefined }) {
       value: formatNumber(stats.total, locale),
       delta: stats.escalated
         ? t("overview.kpi.reviewedCount", { count: formatNumber(stats.escalated, locale) })
-        : t("overview.kpi.allNormal"),
+        : "",
       status: stats.fallback > 0 ? "warning" : "info",
       sub: stats.fallback
         ? t("overview.kpi.fallbackNote", { count: formatNumber(stats.fallback, locale) })

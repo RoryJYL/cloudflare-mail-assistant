@@ -38,7 +38,7 @@ export function AlertDialog({
             <BaseAlertDialog.Description className="mt-2 text-[14px] leading-relaxed text-glaze-label">
               {description}
             </BaseAlertDialog.Description>
-            <div className="mt-6 flex items-center justify-end gap-2">
+            <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
               <BaseAlertDialog.Close
                 render={<Button variant="secondary">{cancelLabel}</Button>}
               />

@@ -140,6 +140,8 @@ export function DraftsSection({
           density="comfortable"
           stickyHeader
           regionLabel={t("outbox.draftsTableAria")}
+          containerClassName="mail-list"
+          data-mailbox="draft"
           className="min-w-[620px]"
         >
           <TableHeader>
@@ -188,7 +190,7 @@ export function DraftsSection({
                           e.stopPropagation();
                           onEditDraft(d);
                         }}
-                        className="min-w-0 cursor-pointer truncate rounded-md text-left text-[14px] font-semibold text-glaze-ink transition-colors outline-none hover:text-glaze-active-icon focus-visible:ring-2 focus-visible:ring-glaze-accent"
+                        className="min-h-7 min-w-0 flex-1 cursor-pointer truncate rounded-md text-left text-[14px] font-semibold text-glaze-ink transition-colors outline-none hover:text-glaze-active-icon focus-visible:ring-2 focus-visible:ring-glaze-accent"
                       >
                         {subject}
                       </button>

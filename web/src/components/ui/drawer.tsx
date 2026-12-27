@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { Drawer as BaseDrawer } from '@base-ui/react/drawer'
 import { X } from '@phosphor-icons/react'
@@ -27,6 +28,7 @@ export function Drawer({
   footer,
   className,
 }: DrawerProps) {
+  const { t } = useTranslation()
   const isRight = side === 'right'
   return (
     <BaseDrawer.Root
@@ -51,19 +53,19 @@ export function Drawer({
             {!isRight && (
               <div className="mx-auto mt-3 h-1.5 w-10 rounded-full bg-glaze-line" />
             )}
-            <div className="flex items-start justify-between gap-3 px-6 pt-5 pb-4">
-              <div className="flex flex-col gap-1">
-                <BaseDrawer.Title className="font-glaze-display text-[20px] font-extrabold text-glaze-ink">
+            <div className="flex items-start justify-between gap-3 px-4 pt-5 pb-4 sm:px-6">
+              <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
+                <BaseDrawer.Title className="max-h-[18dvh] overflow-y-auto font-glaze-display text-[20px] font-extrabold text-glaze-ink">
                   {title}
                 </BaseDrawer.Title>
                 {description && (
-                  <BaseDrawer.Description className="text-[13px] text-glaze-muted">
+                  <BaseDrawer.Description className="max-h-[12dvh] overflow-y-auto text-[13px] text-glaze-muted">
                     {description}
                   </BaseDrawer.Description>
                 )}
               </div>
               <BaseDrawer.Close
-                aria-label="关闭抽屉"
+                aria-label={t('common.close')}
                 className={cn(
                   'inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-glaze-pill text-glaze-label hover:bg-glaze-line hover:text-glaze-ink',
                   PRESS_CLASS,
@@ -72,11 +74,11 @@ export function Drawer({
                 <X size={16} weight="bold" />
               </BaseDrawer.Close>
             </div>
-            <BaseDrawer.Content className="flex-1 overflow-y-auto px-6 pb-6">
+            <BaseDrawer.Content className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6">
               {children}
             </BaseDrawer.Content>
             {footer && (
-              <div className="flex items-center justify-end gap-2 border-t border-glaze-divider px-6 py-4">
+              <div className="flex items-center justify-end gap-2 border-t border-glaze-divider px-4 py-4 sm:px-6">
                 {footer}
               </div>
             )}

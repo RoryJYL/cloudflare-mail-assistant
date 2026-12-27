@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useCachedSettings, useStats } from "@/api";
+import { LoadFailure } from "@/components/load-failure";
 import { Tile } from "@/components/ui/tile";
 import { OverviewPage } from "@/features/overview/overview-page";
 import { LeaveDialog } from "@/features/policy/leave-dialog";
@@ -15,16 +16,24 @@ import {
 } from "@/lib/url-state";
 
 const GlancePage = lazy(() =>
-  import("@/features/glance/glance-page").then((m) => ({ default: m.GlancePage })),
+  import("@/features/glance/glance-page")
+    .then((m) => ({ default: m.GlancePage }))
+    .catch(() => ({ default: LoadFailure })),
 );
 const MessagesPage = lazy(() =>
-  import("@/features/messages/messages-page").then((m) => ({ default: m.MessagesPage })),
+  import("@/features/messages/messages-page")
+    .then((m) => ({ default: m.MessagesPage }))
+    .catch(() => ({ default: LoadFailure })),
 );
 const SentPage = lazy(() =>
-  import("@/features/sent/sent-page").then((m) => ({ default: m.SentPage })),
+  import("@/features/sent/sent-page")
+    .then((m) => ({ default: m.SentPage }))
+    .catch(() => ({ default: LoadFailure })),
 );
 const SettingsPage = lazy(() =>
-  import("@/features/settings/settings-page").then((m) => ({ default: m.SettingsPage })),
+  import("@/features/settings/settings-page")
+    .then((m) => ({ default: m.SettingsPage }))
+    .catch(() => ({ default: LoadFailure })),
 );
 
 export function App() {

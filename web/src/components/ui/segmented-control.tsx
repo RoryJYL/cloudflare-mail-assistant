@@ -47,7 +47,7 @@ export function SegmentedControl<T extends string = string>({
             key={opt.value}
             value={opt.value}
             className={cn(
-              'relative z-10 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full font-semibold whitespace-nowrap select-none outline-none',
+              'relative z-10 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent',
               'transition-colors duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
               size === 'sm'
                 ? 'h-7 px-3 text-[12px]'

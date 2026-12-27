@@ -130,3 +130,23 @@ describe("createHttpClient", () => {
     expect(err).not.toBeInstanceOf(ApiError);
   });
 });
+
+it("keeps the authorization error when session storage is blocked", async () => {
+  const reload = vi.fn();
+  vi.stubGlobal("window", {
+    location: { reload },
+    get sessionStorage() {
+      throw new DOMException("Storage disabled", "SecurityError");
+    },
+  });
+  try {
+    const client = createHttpClient({
+      baseUrl: "/api",
+      fetchImpl: async () => jsonResponse({}, 401),
+    });
+    await expect(client.get("/me")).rejects.toThrow("没有访问权限");
+    expect(reload).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

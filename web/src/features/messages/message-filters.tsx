@@ -43,16 +43,18 @@ function viewBadgeCount(view: InboundMailboxView, counts?: MailboxCounts): numbe
 
 export function MessageFilters({ filters, counts, onChange }: MessageFiltersProps) {
   const { t } = useTranslation();
+  const [composing, setComposing] = useState(false);
   const [q, setQ] = useState(filters.q);
 
   useEffect(() => setQ(filters.q), [filters.q]);
 
   useEffect(() => {
+    if (composing) return;
     const next = q.trim();
     if (next === filters.q) return;
     const tId = setTimeout(() => onChange({ q: next }, { replace: true }), 300);
     return () => clearTimeout(tId);
-  }, [q, filters.q, onChange]);
+  }, [q, filters.q, onChange, composing]);
 
   const categoryOptions: SelectOption[] = [
     { value: ALL_VALUE, label: t("messages.allCategories") },
@@ -115,6 +117,8 @@ export function MessageFilters({ filters, counts, onChange }: MessageFiltersProp
             spellCheck={false}
             placeholder={t("messages.searchPlaceholder")}
             value={q}
+            onCompositionStart={() => setComposing(true)}
+            onCompositionEnd={() => setComposing(false)}
             onChange={(e) => setQ(e.target.value)}
             leadingIcon={<MagnifyingGlass size={16} weight="bold" className="text-glaze-subtle" />}
             trailingElement={

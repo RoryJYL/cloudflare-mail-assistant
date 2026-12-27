@@ -36,10 +36,15 @@ const RELOAD_KEY = "mail-assistant:access-reload";
 const RELOAD_COOLDOWN_MS = 60_000;
 
 function reloadForLogin(): boolean {
-  if (typeof window === "undefined" || typeof sessionStorage === "undefined") return false;
-  const last = Number(sessionStorage.getItem(RELOAD_KEY) ?? 0);
-  if (Date.now() - last < RELOAD_COOLDOWN_MS) return false;
-  sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  if (typeof window === "undefined") return false;
+  try {
+    const last = Number(window.sessionStorage.getItem(RELOAD_KEY) ?? 0);
+    if (Date.now() - last < RELOAD_COOLDOWN_MS) return false;
+    window.sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+  } catch {
+    // Without a persisted cooldown, a login redirect could loop.
+    return false;
+  }
   window.location.reload();
   return true;
 }

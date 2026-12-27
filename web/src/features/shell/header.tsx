@@ -31,7 +31,12 @@ export function Header({ page }: { page: Page }) {
   ];
 
   return (
-    <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-tile bg-glaze-card px-4 py-3 sm:px-6">
+    <header
+      className={cn(
+        "grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-tile bg-glaze-card px-3 py-2 sm:flex sm:flex-wrap sm:justify-between sm:px-5 sm:py-3",
+        !showRangeControl && "min-[400px]:flex min-[400px]:justify-between",
+      )}
+    >
       <div className="flex min-w-0 items-center gap-2.5">
         <SidebarTrigger />
         <h1 className="m-0 truncate font-glaze-display text-[19px] leading-tight font-extrabold tracking-[-0.02em] text-glaze-ink sm:text-[21px]">
@@ -39,16 +44,38 @@ export function Header({ page }: { page: Page }) {
         </h1>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div
+        className={cn(
+          "flex items-center justify-end gap-1.5 sm:order-last sm:gap-2",
+          !showRangeControl && "min-[400px]:order-last",
+        )}
+      >
+        <LanguageSwitcher />
+        <ThemeToggle />
+        <UserMenu />
+      </div>
+      <div
+        className={cn(
+          "col-span-2 flex items-center justify-between gap-1 sm:ml-auto sm:justify-end sm:gap-2",
+          !showRangeControl && "min-[400px]:ml-auto min-[400px]:justify-end",
+          !showRefresh && "lg:hidden",
+        )}
+      >
         <Button
           type="button"
           variant="primary"
           size="icon"
           aria-label={t("mailbox.composeBtn")}
           onClick={() => openCompose({})}
-          className="h-9 w-9 md:hidden"
+          className={cn(
+            "h-9 w-9 lg:hidden",
+            !showRangeControl && "max-[400px]:w-auto max-[400px]:px-3",
+          )}
         >
           <PencilSimpleLine size={16} weight="bold" aria-hidden="true" />
+          {!showRangeControl && (
+            <span className="ml-1 text-xs min-[400px]:hidden">{t("mailbox.composeBtn")}</span>
+          )}
         </Button>
         {showRefresh && (
           <>
@@ -84,9 +111,6 @@ export function Header({ page }: { page: Page }) {
             <span className="mx-0.5 hidden h-4 w-px bg-glaze-divider sm:inline-block" />
           </>
         )}
-        <LanguageSwitcher />
-        <ThemeToggle />
-        <UserMenu />
       </div>
     </header>
   );

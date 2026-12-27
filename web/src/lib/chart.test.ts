@@ -18,6 +18,7 @@ describe("dailyRows", () => {
       dayKey,
     );
     expect(rows).toEqual([
+      { day: "2026-11-27", forward: 0, inbox: 0, quarantine: 0, total: 0 },
       { day: "2026-11-28", forward: 0, inbox: 5, quarantine: 0, total: 5 },
       { day: "2026-11-29", forward: 0, inbox: 0, quarantine: 0, total: 0 },
       { day: "2026-11-30", forward: 2, inbox: 0, quarantine: 1, total: 3 },
@@ -26,7 +27,23 @@ describe("dailyRows", () => {
 
   it("按服务端时区划分日期", () => {
     const rows = dailyRows([], 1, "2026-11-29T17:00:00Z", dayKey);
-    expect(rows[0]?.day).toBe("2026-11-30");
+    expect(rows.map((r) => r.day)).toEqual(["2026-11-29", "2026-11-30"]);
+  });
+
+  it("跨午夜的 24 小时窗口保留前一天的邮件", () => {
+    const rows = dailyRows(
+      [{ day: "2026-11-29", action: "inbox", count: 3 }],
+      1,
+      "2026-11-29T17:00:00Z",
+      dayKey,
+    );
+    expect(rows.map((r) => r.total)).toEqual([3, 0]);
+  });
+
+  it("夏令时结束时不会跳过或重复日期", () => {
+    const ny = createDateFormatters("America/New_York");
+    const rows = dailyRows([], 2, "2026-11-02T04:30:00Z", ny.dayKey);
+    expect(rows.map((r) => r.day)).toEqual(["2026-10-31", "2026-11-01"]);
   });
 });
 

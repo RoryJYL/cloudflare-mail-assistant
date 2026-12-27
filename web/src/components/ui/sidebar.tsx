@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible'
 import { Drawer as BaseDrawer } from '@base-ui/react/drawer'
@@ -122,6 +123,8 @@ export const SidebarProvider = React.forwardRef<HTMLDivElement, SidebarProviderP
     React.useEffect(() => {
       if (contained || !shortcut) return
       const onKeyDown = (e: KeyboardEvent) => {
+        if (e.repeat || e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey ||
+          (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="alertdialog"]'))) return
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === shortcut.toLowerCase()) {
           e.preventDefault()
           toggleSidebar()
@@ -191,7 +194,7 @@ export const Sidebar = React.forwardRef<HTMLElement, SidebarProps>(function Side
     side = 'left',
     variant: variantProp,
     collapsible = 'icon',
-    mobileTitle = '导航菜单',
+    mobileTitle,
     className,
     style,
     children,
@@ -199,6 +202,7 @@ export const Sidebar = React.forwardRef<HTMLElement, SidebarProps>(function Side
   },
   ref,
 ) {
+  const { t } = useTranslation()
   const { isMobile, state, openMobile, setOpenMobile, contained, variant: ctxVariant } =
     useSidebar()
   const variant = variantProp ?? ctxVariant
@@ -228,11 +232,11 @@ export const Sidebar = React.forwardRef<HTMLElement, SidebarProps>(function Side
               )}
             >
               <div className="flex shrink-0 items-center justify-between border-b border-glaze-divider px-4 py-3">
-                <span className="font-glaze-display text-[15px] font-extrabold text-glaze-brand">
-                  {mobileTitle}
-                </span>
+                <BaseDrawer.Title className="m-0 font-glaze-display text-[15px] font-extrabold text-glaze-brand">
+                  {mobileTitle ?? t('header.mainNav')}
+                </BaseDrawer.Title>
                 <BaseDrawer.Close
-                  aria-label="关闭侧边栏"
+                  aria-label={t('header.closeNav')}
                   className={cn(
                     'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-glaze-pill text-glaze-label hover:bg-glaze-line hover:text-glaze-ink',
                     PRESS_CLASS,
@@ -324,8 +328,8 @@ export const SidebarTrigger = React.forwardRef<HTMLButtonElement, SidebarTrigger
   function SidebarTrigger(
     {
       icon,
-      collapseLabel = '收起侧边栏 (⌘B)',
-      expandLabel = '展开侧边栏 (⌘B)',
+      collapseLabel,
+      expandLabel,
       variant,
       size = 'icon',
       className,
@@ -336,7 +340,8 @@ export const SidebarTrigger = React.forwardRef<HTMLButtonElement, SidebarTrigger
   ) {
     const { isMobile, state, toggleSidebar } = useSidebar()
     const isCollapsed = state === 'collapsed'
-    const label = isMobile ? '打开导航菜单' : isCollapsed ? expandLabel : collapseLabel
+    const { t } = useTranslation()
+    const label = isMobile ? t('header.openNav') : isCollapsed ? expandLabel ?? t('header.expand') : collapseLabel ?? t('header.collapse')
 
     const btn = (
       <Button
@@ -377,13 +382,15 @@ export const SidebarRail = React.forwardRef<
   React.ButtonHTMLAttributes<HTMLButtonElement>
 >(function SidebarRail({ className, ...props }, ref) {
   const { toggleSidebar, state } = useSidebar()
+  const { t } = useTranslation()
+  const label = state === 'collapsed' ? t('header.expand') : t('header.collapse')
   return (
     <button
       ref={ref}
       type="button"
       data-sidebar="rail"
-      aria-label={state === 'collapsed' ? '展开侧边栏' : '收起侧边栏'}
-      title={state === 'collapsed' ? '展开侧边栏 (⌘B)' : '收起侧边栏 (⌘B)'}
+      aria-label={label}
+      title={label}
       tabIndex={-1}
       onClick={toggleSidebar}
       className={cn(
@@ -438,13 +445,14 @@ export const SidebarFooter = React.forwardRef<HTMLDivElement, React.HTMLAttribut
 
 export const SidebarContent = React.forwardRef<HTMLElement, React.HTMLAttributes<HTMLElement>>(
   function SidebarContent({ className, ...props }, ref) {
+    const { t } = useTranslation()
     const { state, isMobile } = useSidebar()
     const collapsed = !isMobile && state === 'collapsed'
     return (
       <nav
         ref={ref}
         data-sidebar="content"
-        aria-label="主侧边栏导航"
+        aria-label={t('header.mainNav')}
         className={cn(
           'flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pb-3',
           collapsed ? 'px-2' : 'px-2.5',

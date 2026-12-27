@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import * as React from 'react'
 import { Toast as BaseToast } from '@base-ui/react/toast'
 import type {
@@ -225,6 +226,7 @@ function ToastViewport({
   swipeDirection: ToastSwipeDirection | ToastSwipeDirection[]
   className?: string
 }) {
+  const { t } = useTranslation()
   const { toasts, close } = BaseToast.useToastManager<ToastData>()
   const [layer, setLayer] = React.useState(60)
   const frontKey = toasts[0] ? `${toasts[0].id}:${toasts[0].updateKey ?? 0}` : null
@@ -241,6 +243,7 @@ function ToastViewport({
   return (
     <BaseToast.Portal>
       <BaseToast.Viewport
+        aria-label={t("header.notifications")}
         data-position={position}
         style={{ zIndex: layer }}
         className={cn('glaze-toast-viewport', className)}
@@ -307,7 +310,7 @@ function ToastViewport({
                   )}
                 </div>
                 <BaseToast.Close
-                  aria-label="关闭通知"
+                  aria-label={t('common.close')}
                   className={cn(
                     'inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-glaze-subtle hover:bg-glaze-pill hover:text-glaze-ink',
                     PRESS_CLASS,
@@ -325,11 +328,12 @@ function ToastViewport({
 }
 
 function AnchoredToastViewport({ className }: { className?: string }) {
+  const { t } = useTranslation()
   const { toasts, close } = BaseToast.useToastManager<ToastData>()
 
   return (
     <BaseToast.Portal>
-      <BaseToast.Viewport className={cn('glaze-toast-anchored-viewport', className)}>
+      <BaseToast.Viewport aria-label={t('header.feedback')} className={cn('glaze-toast-anchored-viewport', className)}>
         {toasts.map((toast) => {
           const status = resolveStatus(toast)
           const token = SEMANTIC_TOKENS[status === 'loading' ? 'info' : status]

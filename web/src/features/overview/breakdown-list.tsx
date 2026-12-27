@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
-import { Progress } from "@/components/ui/progress";
+
 import { resolveLocale } from "@/i18n";
-import { formatNumber } from "@/lib/format";
-import type { Hue } from "@/lib/tokens";
+import { formatNumber, formatPercent } from "@/lib/format";
+import { HUE_PALETTES, type Hue } from "@/lib/tokens";
 
 export interface BreakdownItem {
   key: string;
@@ -11,13 +11,13 @@ export interface BreakdownItem {
   hue?: Hue;
 }
 
-export function BreakdownList({ items }: { items: BreakdownItem[] }) {
+export function BreakdownList({ items, total }: { items: BreakdownItem[]; total: number }) {
   const { t, i18n } = useTranslation();
   const locale = resolveLocale(i18n.language);
   if (!items.length) {
     return <p className="m-0 py-4 text-[13.5px] text-glaze-subtle">{t("common.none")}</p>;
   }
-  const max = Math.max(1, ...items.map((i) => i.count));
+  const share = (count: number) => (total > 0 ? count / total : 0);
   return (
     <ul className="m-0 flex list-none flex-col gap-3 p-0">
       {items.map((i) => (
@@ -25,14 +25,21 @@ export function BreakdownList({ items }: { items: BreakdownItem[] }) {
           <div className="flex items-baseline justify-between gap-3">
             <span className="truncate text-[13.5px] font-medium text-glaze-ink">{i.label}</span>
             <span className="font-glaze-mono text-[12px] font-semibold text-glaze-label tabular-nums">
+              <span className="mr-2 font-normal text-glaze-subtle">
+                {formatPercent(share(i.count), locale)}
+              </span>{" "}
               {formatNumber(i.count, locale)}
             </span>
           </div>
-          <Progress
-            value={Math.max(2, Math.round((i.count / max) * 100))}
-            hue={i.hue ?? "periwinkle"}
-            height="sm"
-          />
+          <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-glaze-pill">
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${share(i.count) * 100}%`,
+                backgroundColor: HUE_PALETTES[i.hue ?? "periwinkle"][500],
+              }}
+            />
+          </div>
         </li>
       ))}
     </ul>

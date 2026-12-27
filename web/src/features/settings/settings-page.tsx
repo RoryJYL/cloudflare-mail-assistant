@@ -131,6 +131,17 @@ export function SettingsPage() {
   const aiTab = parseAiTab(search);
   const tabRefs = useRef<Partial<Record<SettingsSection, HTMLButtonElement | null>>>({});
 
+  useEffect(() => {
+    if (!query.isSuccess) return;
+    const current = tabRefs.current[section];
+    const strip = current?.parentElement;
+    if (current && strip && strip.scrollWidth > strip.clientWidth) {
+      const tab = current.getBoundingClientRect();
+      const bounds = strip.getBoundingClientRect();
+      if (tab.left < bounds.left || tab.right > bounds.right)
+        strip.scrollLeft += tab.left - bounds.left - (bounds.width - tab.width) / 2;
+    }
+  }, [section, query.isSuccess]);
   const anyDirty = draft.dirty || rulesDraft.dirty;
   useEffect(() => {
     setNavigationGuard(anyDirty ? () => true : null);
@@ -539,13 +550,15 @@ export function SettingsPage() {
                   description={t("settings.preferencesDesc")}
                 />
 
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
                   <div className="flex flex-col gap-2">
                     <span className="text-[13px] font-semibold text-glaze-ink">
                       {t("settings.languageLabel")}
                     </span>
                     <div>
                       <SegmentedControl
+                        size="sm"
+                        listClassName="max-sm:[&_button]:px-2"
                         ariaLabel={t("settings.languageLabel")}
                         value={locale}
                         options={localeOptions}
@@ -560,6 +573,8 @@ export function SettingsPage() {
                     </span>
                     <div>
                       <SegmentedControl
+                        size="sm"
+                        listClassName="max-sm:[&_button]:px-2"
                         ariaLabel={t("settings.themeLabel")}
                         value={theme.preference}
                         options={themeOptions}

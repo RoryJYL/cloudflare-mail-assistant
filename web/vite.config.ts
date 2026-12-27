@@ -29,10 +29,6 @@ export default defineConfig({
               name: "framework",
               test: /\/node_modules\/(react|@tanstack\/)/,
             },
-            {
-              name: "ui-vendor",
-              test: /\/node_modules\/(@base-ui\/|@phosphor-icons\/)/,
-            },
           ],
         },
       },

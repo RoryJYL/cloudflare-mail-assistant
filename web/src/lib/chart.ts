@@ -14,8 +14,13 @@ export function dailyRows(
 ): DayRow[] {
   const now = new Date(generatedAt).getTime();
   const rows = new Map<string, DayRow>();
-  for (let i = days - 1; i >= 0; i--) {
-    const day = dayKey(new Date(now - i * DAY_MS));
+  // The API uses a rolling window. Its first (partial) calendar day can
+  // contain real messages, even for the 24h view. Step by local date labels
+  // rather than subtracting 24h repeatedly across a DST change.
+  const first = Date.parse(dayKey(new Date(now - days * DAY_MS)));
+  const last = Date.parse(dayKey(new Date(now)));
+  for (let time = first; time <= last; time += DAY_MS) {
+    const day = new Date(time).toISOString().slice(0, 10);
     rows.set(day, { day, forward: 0, inbox: 0, quarantine: 0, total: 0 });
   }
   for (const r of daily) {
