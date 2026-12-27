@@ -100,3 +100,16 @@
     padding-inline: 1rem;
   }
 }
+
+/* Leave room for content in landscape and when the browser is zoomed in. */
+@media (height < 460px) {
+  .dashboard-inset {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+
+  .dashboard-inset [data-app-scroll] {
+    flex: none;
+    overflow: visible;
+  }
+}

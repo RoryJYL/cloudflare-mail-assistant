@@ -72,11 +72,12 @@ export function SentPage() {
             <button
               ref={sentTabRef}
               id={sentTabId}
+              aria-controls={`${sentTabId}-panel`}
               type="button"
               role="tab"
               tabIndex={state.tab === "sent" ? 0 : -1}
               aria-selected={state.tab === "sent"}
-              onClick={() => setState({ tab: "sent" })}
+              onClick={() => state.tab !== "sent" && setState({ tab: "sent" })}
               className="relative inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 px-1 text-[14px] font-semibold text-glaze-muted transition-colors outline-none hover:text-glaze-ink focus-visible:ring-2 focus-visible:ring-glaze-accent aria-selected:text-glaze-active-fg aria-selected:after:absolute aria-selected:after:inset-x-0 aria-selected:after:bottom-0 aria-selected:after:border-b-2 aria-selected:after:border-current"
             >
               <PaperPlaneTilt size={15} weight="duotone" aria-hidden="true" />
@@ -86,11 +87,12 @@ export function SentPage() {
             <button
               ref={draftsTabRef}
               id={draftsTabId}
+              aria-controls={`${draftsTabId}-panel`}
               type="button"
               role="tab"
               tabIndex={state.tab === "drafts" ? 0 : -1}
               aria-selected={state.tab === "drafts"}
-              onClick={() => setState({ tab: "drafts" })}
+              onClick={() => state.tab !== "drafts" && setState({ tab: "drafts" })}
               className="relative inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 px-1 text-[14px] font-semibold text-glaze-muted transition-colors outline-none hover:text-glaze-ink focus-visible:ring-2 focus-visible:ring-glaze-accent aria-selected:text-glaze-active-fg aria-selected:after:absolute aria-selected:after:inset-x-0 aria-selected:after:bottom-0 aria-selected:after:border-b-2 aria-selected:after:border-current"
             >
               <FileText size={15} weight="duotone" aria-hidden="true" />
@@ -100,23 +102,31 @@ export function SentPage() {
           </div>
         </div>
 
-        <div role="tabpanel" aria-labelledby={sentTabId} hidden={state.tab !== "sent"}>
+        <div
+          role="tabpanel"
+          id={`${sentTabId}-panel`}
+          aria-labelledby={sentTabId}
+          hidden={state.tab !== "sent"}
+        >
           <SentSection
             filters={{ view: state.view, q: state.q }}
             selectedId={state.id}
             active={state.tab === "sent"}
             onChange={setState}
             onOpen={openDetail}
-            onCompose={() => openCompose({})}
             onDeleted={handleDeleted}
           />
         </div>
 
-        <div role="tabpanel" aria-labelledby={draftsTabId} hidden={state.tab !== "drafts"}>
+        <div
+          role="tabpanel"
+          id={`${draftsTabId}-panel`}
+          aria-labelledby={draftsTabId}
+          hidden={state.tab !== "drafts"}
+        >
           <DraftsSection
             active={state.tab === "drafts"}
             onEditDraft={(draft) => openCompose({ draft })}
-            onComposeNew={() => openCompose({})}
           />
         </div>
       </Tile>

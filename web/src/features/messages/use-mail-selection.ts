@@ -2,17 +2,16 @@ import { useCallback, useMemo, useState } from "react";
 
 // A selection belongs to one search and mailbox. Never restore old checkmarks
 // when switching back, even if the same message appears in both lists.
-export function useMailSelection(items: readonly { id: string }[], scope: string) {
+export function useMailSelection<T extends { id: string }>(items: readonly T[], scope: string) {
   const [checkedIds, setCheckedIds] = useState(() => new Set<string>());
   const [previous, setPrevious] = useState(scope);
   if (previous !== scope) {
     setPrevious(scope);
     setCheckedIds(new Set());
   }
-  const visibleIdSet = useMemo(() => new Set(items.map((m) => m.id)), [items]);
-  const visibleChecked = useMemo(
-    () => [...checkedIds].filter((id) => visibleIdSet.has(id)),
-    [checkedIds, visibleIdSet],
+  const selected = useMemo(
+    () => items.filter((item) => checkedIds.has(item.id)),
+    [items, checkedIds],
   );
 
   const toggleCheck = useCallback((id: string) => {
@@ -32,5 +31,5 @@ export function useMailSelection(items: readonly { id: string }[], scope: string
     });
   }, [items]);
 
-  return { checkedIds, setCheckedIds, visibleChecked, toggleCheck, toggleAll };
+  return { checkedIds, setCheckedIds, selected, toggleCheck, toggleAll };
 }

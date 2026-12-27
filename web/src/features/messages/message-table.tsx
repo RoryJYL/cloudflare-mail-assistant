@@ -1,8 +1,8 @@
 import { Copy, Paperclip, Star, Trash } from "@phosphor-icons/react";
 import type { V1MessageSummaryDto } from "@server/api/dto";
 import { cn } from "cn";
-import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { Checkbox } from "@/components/ui/checkbox";
 import { HueTag } from "@/components/ui/hue-tag";
 import { StatusPill } from "@/components/ui/status-pill";
 import {
@@ -42,14 +42,9 @@ export function MessageTable({
 }) {
   const { t } = useTranslation();
   const fmt = useDateFormat();
-  const headerCheckRef = useRef<HTMLInputElement>(null);
   const checkedCount = items.reduce((n, m) => n + (checkedIds.has(m.id) ? 1 : 0), 0);
   const allChecked = items.length > 0 && checkedCount === items.length;
   const someChecked = checkedCount > 0 && !allChecked;
-
-  useEffect(() => {
-    if (headerCheckRef.current) headerCheckRef.current.indeterminate = someChecked;
-  }, [someChecked]);
 
   return (
     <Table
@@ -62,13 +57,12 @@ export function MessageTable({
       <TableHeader>
         <TableRow>
           <TableHead scope="col" className="w-20 pr-0">
-            <input
-              ref={headerCheckRef}
-              type="checkbox"
+            <Checkbox
+              indeterminate={someChecked}
               checked={allChecked}
-              onChange={onToggleAll}
+              onCheckedChange={onToggleAll}
               aria-label={t("messages.selectAllAria")}
-              className="size-6 shrink-0 cursor-pointer accent-glaze-accent"
+              className="size-6 align-middle"
             />
           </TableHead>
           <TableHead scope="col">{t("messages.colMail")}</TableHead>
@@ -113,12 +107,11 @@ export function MessageTable({
                 }}
               >
                 <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={checked}
-                    onChange={() => onToggleCheck(m.id)}
+                    onCheckedChange={() => onToggleCheck(m.id)}
                     aria-label={t("messages.selectRowAria", { subject })}
-                    className="size-6 shrink-0 cursor-pointer accent-glaze-accent"
+                    className="size-6 align-middle"
                   />
                   <button
                     type="button"

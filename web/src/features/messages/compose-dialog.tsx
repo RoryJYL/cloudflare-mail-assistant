@@ -45,7 +45,7 @@ function formatAddressList(list: MailAddress[] | undefined): string {
 
 function parseAddressList(raw: string): { valid: MailAddress[]; invalid: boolean } {
   const parts = raw
-    .split(/[,;]+/)
+    .split(/[,;，；]+/)
     .map((s) => s.trim())
     .filter(Boolean);
   const valid: MailAddress[] = [];
@@ -69,7 +69,7 @@ function parseAddressList(raw: string): { valid: MailAddress[]; invalid: boolean
       valid.push({ address: addr });
     }
   }
-  return { valid, invalid };
+  return { valid, invalid: invalid || Boolean(raw.trim() && !valid.length) };
 }
 
 export function ComposeDialog({
@@ -183,7 +183,10 @@ export function ComposeDialog({
     setIdemKey(crypto.randomUUID());
   }, [open, seed]);
 
-  const resetIdempotency = () => setIdemKey(crypto.randomUUID());
+  const resetIdempotency = () => {
+    setIdemKey(crypto.randomUUID());
+    setDialogNotice((current) => (current?.kind === "success" ? null : current));
+  };
 
   const busy =
     createDraft.isPending ||
@@ -194,6 +197,11 @@ export function ComposeDialog({
     uploadAtt.isPending;
 
   const sending = sendDraft.isPending || sendMail.isPending;
+  const canSave = draftId
+    ? dirty
+    : Boolean(
+        toInput.trim() || ccInput.trim() || subject.trim() || textBody.trim() || attachments.length,
+      );
   const savingDraft = createDraft.isPending || updateDraft.isPending;
 
   function buildDraftPayload() {
@@ -214,7 +222,13 @@ export function ComposeDialog({
     const to = parseAddressList(toInput);
     const cc = parseAddressList(ccInput);
     const invalidTo = to.invalid || (required && !to.valid.length);
-    setToError(invalidTo ? t("mailbox.compose.invalidRecipient") : null);
+    setToError(
+      to.invalid
+        ? t("mailbox.compose.invalidRecipient")
+        : invalidTo
+          ? t("mailbox.compose.missingRecipient")
+          : null,
+    );
     setCcError(cc.invalid ? t("mailbox.compose.invalidCc") : null);
     if (invalidTo) toRef.current?.focus();
     else if (cc.invalid) ccRef.current?.focus();
@@ -238,6 +252,7 @@ export function ComposeDialog({
   }
 
   async function handleSaveDraft() {
+    if (!canSave || busy) return;
     setDialogNotice(null);
     try {
       await ensureDraftSaved();
@@ -379,13 +394,20 @@ export function ComposeDialog({
           <Field invalid={Boolean(toError)}>
             <div className="flex items-center justify-between">
               <FieldLabel htmlFor={`${formId}-to`}>{t("mailbox.compose.toLabel")}</FieldLabel>
-              {!showCc && (
+              {(!showCc || !ccInput) && (
                 <button
                   type="button"
-                  onClick={() => setShowCc(true)}
+                  aria-expanded={showCc}
+                  onClick={() => {
+                    setShowCc(!showCc);
+                    if (showCc) {
+                      setCcError(null);
+                      toRef.current?.focus();
+                    } else requestAnimationFrame(() => ccRef.current?.focus());
+                  }}
                   className="min-h-7 cursor-pointer text-[12px] font-semibold text-glaze-active-icon hover:underline"
                 >
-                  {t("mailbox.compose.showCc")}
+                  {showCc ? t("mailbox.compose.hideCc") : t("mailbox.compose.showCc")}
                 </button>
               )}
             </div>
@@ -440,6 +462,10 @@ export function ComposeDialog({
                 autoCapitalize="none"
                 spellCheck={false}
                 value={ccInput}
+                onBlur={() => {
+                  if (ccInput.trim() && parseAddressList(ccInput).invalid)
+                    setCcError(t("mailbox.compose.invalidCc"));
+                }}
                 placeholder={t("mailbox.compose.toPlaceholder")}
                 onChange={(e) => {
                   setCcError(null);
@@ -649,13 +675,17 @@ export function ComposeDialog({
               <Button
                 type="button"
                 variant="secondary"
-                disabled={busy}
+                disabled={busy || !canSave}
                 onClick={() => void handleSaveDraft()}
               >
                 <FloppyDisk size={15} weight="bold" aria-hidden="true" />
                 {savingDraft
                   ? t("mailbox.compose.savingDraftBtn")
-                  : t("mailbox.compose.saveDraftBtn")}
+                  : draftId
+                    ? dirty
+                      ? t("mailbox.compose.updateDraft")
+                      : t("mailbox.compose.savedDraft")
+                    : t("mailbox.compose.saveDraftBtn")}
               </Button>
               <Button type="submit" variant="primary" disabled={busy}>
                 <PaperPlaneTilt size={15} weight="fill" aria-hidden="true" />

@@ -1,14 +1,16 @@
-import { Archive, PencilSimpleLine, Trash } from "@phosphor-icons/react";
-import { type BatchOp, OUTBOUND_MAILBOX_VIEWS } from "@server/api/contract";
+import { Trash } from "@phosphor-icons/react";
+import { OUTBOUND_MAILBOX_VIEWS, type OutboundMailboxView } from "@server/api/contract";
 import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useBatchMessages, useMailboxMessages } from "@/api";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
+import { Select } from "@/components/controls";
 import { Dialog } from "@/components/dialogs";
 import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { SelectionBar } from "@/features/messages/selection-bar";
 import { useMailAction } from "@/features/messages/use-mail-action";
 import { useMailSelection } from "@/features/messages/use-mail-selection";
 import { PRESS_CLASS } from "@/lib/motion";
@@ -21,7 +23,6 @@ export function SentSection({
   active,
   onChange,
   onOpen,
-  onCompose,
   onDeleted,
 }: {
   filters: OutboxFilters;
@@ -29,7 +30,6 @@ export function SentSection({
   active: boolean;
   onChange: (patch: Partial<OutboxViewState>, opts?: { replace?: boolean }) => void;
   onOpen: (id: string) => void;
-  onCompose: () => void;
   onDeleted?: (ids: string[]) => void;
 }) {
   const { t } = useTranslation();
@@ -59,7 +59,7 @@ export function SentSection({
   const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   const filtered = hasActiveOutboxFilters(filters);
 
-  const { checkedIds, setCheckedIds, visibleChecked, toggleCheck, toggleAll } = useMailSelection(
+  const { checkedIds, setCheckedIds, selected, toggleCheck, toggleAll } = useMailSelection(
     items,
     JSON.stringify([active, filters]),
   );
@@ -71,23 +71,6 @@ export function SentSection({
     },
     [patch],
   );
-
-  async function runBatch(op: BatchOp) {
-    if (!visibleChecked.length) return;
-    const ids = visibleChecked;
-    try {
-      const res = await batch.mutateAsync({ ids, op });
-      setCheckedIds(new Set());
-      toast({ title: t("mailbox.batchDone", { count: res.affected }), status: "normal" });
-    } catch (err) {
-      toast({
-        title: t("common.actionFailed", {
-          message: err instanceof Error ? err.message : String(err),
-        }),
-        status: "error",
-      });
-    }
-  }
 
   async function confirmDelete() {
     if (!confirmIds?.length) return;
@@ -112,14 +95,23 @@ export function SentSection({
     }
   }
 
-  const archiveOp: BatchOp = filters.view === "archived" ? "unarchive" : "archive";
-
   return (
     <div className="flex flex-col gap-4 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="w-full sm:hidden">
+          <Select
+            aria-label={t("outbox.viewsAria")}
+            value={filters.view}
+            options={OUTBOUND_MAILBOX_VIEWS.map((value) => ({
+              value,
+              label: t(`outbox.views.${value}`),
+            }))}
+            onValueChange={(view) => onChange({ view: view as OutboundMailboxView })}
+          />
+        </div>
         <nav
           aria-label={t("outbox.viewsAria")}
-          className="flex flex-wrap items-center gap-1.5 pb-0.5"
+          className="hidden flex-wrap items-center gap-1.5 pb-0.5 sm:flex"
         >
           {OUTBOUND_MAILBOX_VIEWS.map((v) => {
             const isCurrent = filters.view === v;
@@ -128,7 +120,7 @@ export function SentSection({
                 key={v}
                 type="button"
                 aria-pressed={isCurrent}
-                onClick={() => onChange({ view: v })}
+                onClick={() => !isCurrent && onChange({ view: v })}
                 className={cn(
                   "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[13px] sm:px-3.5 font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent forced-colors:aria-[pressed=true]:outline-2",
                   PRESS_CLASS,
@@ -144,7 +136,15 @@ export function SentSection({
         </nav>
 
         <search className="min-w-0 flex-1 basis-[260px] sm:max-w-[360px]">
-          <form method="get" action="/dashboard/sent" onSubmit={(e) => e.preventDefault()}>
+          <form
+            method="get"
+            action="/dashboard/sent"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!composing && q.trim() !== filters.q)
+                onChange({ q: q.trim() }, { replace: true });
+            }}
+          >
             <SearchInput
               aria-label={t("outbox.searchAria")}
               name="q"
@@ -166,43 +166,13 @@ export function SentSection({
         </search>
       </div>
 
-      {visibleChecked.length > 0 && (
-        <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-inner bg-glaze-active-bg px-4 py-2.5">
-          <span className="text-[13px] font-semibold text-glaze-active-fg">
-            {t("messages.selectedCount", { count: visibleChecked.length })}
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setCheckedIds(new Set())}
-            >
-              {t("messages.clearSelection")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={batch.isPending}
-              onClick={() => void runBatch(archiveOp)}
-            >
-              <Archive size={14} weight="bold" aria-hidden="true" />
-              {archiveOp === "archive" ? t("mailbox.archive") : t("mailbox.unarchive")}
-            </Button>
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              onClick={() => setConfirmIds(visibleChecked)}
-              disabled={batch.isPending}
-            >
-              <Trash size={14} weight="bold" aria-hidden="true" />
-              {t("messages.deleteSelected", { count: visibleChecked.length })}
-            </Button>
-          </div>
-        </div>
-      )}
+      <SelectionBar
+        selected={selected}
+        inbound={false}
+        batch={batch}
+        onClear={() => setCheckedIds(new Set())}
+        onDelete={() => setConfirmIds(selected.map((m) => m.id))}
+      />
 
       {query.isError && !query.isFetchNextPageError && (
         <AlertBannerCard
@@ -218,32 +188,19 @@ export function SentSection({
         <p className="m-0 py-10 text-center text-[13.5px] text-glaze-subtle" aria-live="polite">
           {t("messages.loadingList")}
         </p>
-      ) : items.length === 0 && !query.isError ? (
+      ) : !items.length && query.isError ? null : items.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-inner bg-glaze-soft py-12 text-center text-glaze-muted">
           <p role="status" className="m-0 text-[14px] font-medium">
-            {filtered
-              ? t("messages.emptyFiltered")
-              : filters.view === "sent"
-                ? t("outbox.emptySent")
-                : t("mailbox.emptyView")}
+            {filtered ? t("messages.emptySearch") : t(`outbox.empty.${filters.view}`)}
           </p>
-          {filtered ? (
-            <Button type="button" variant="secondary" size="sm" onClick={() => onChange({ q: "" })}>
-              {t("messages.clearFilters")}
-            </Button>
-          ) : filters.view === "sent" ? (
-            <Button type="button" variant="primary" size="sm" onClick={onCompose}>
-              <PencilSimpleLine size={15} weight="bold" aria-hidden="true" />
-              {t("outbox.composeFirstBtn")}
-            </Button>
-          ) : (
+          {filters.view !== "all" && (
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => onChange({ view: "sent" })}
+              onClick={() => onChange({ view: "all" })}
             >
-              {t("outbox.views.sent")}
+              {filtered ? t("outbox.expandSearch") : t("outbox.views.all")}
             </Button>
           )}
         </div>
@@ -284,7 +241,7 @@ export function SentSection({
         onOpenChange={(open) => {
           if (!open && !batch.isPending) setConfirmIds(null);
         }}
-        title={t("messages.deleteConfirmTitle")}
+        title={t("messages.deleteConfirmTitle", { count: confirmIds?.length ?? 0 })}
         description={t("messages.deleteConfirmDesc", { count: confirmIds?.length ?? 0 })}
         footer={
           <div className="flex justify-end gap-2.5">

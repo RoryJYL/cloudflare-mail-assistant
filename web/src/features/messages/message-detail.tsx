@@ -166,12 +166,12 @@ export function MessageDetail({
         }
         footer={
           query.data ? (
-            <div className="flex w-full flex-wrap items-center gap-2.5">
+            <div className="flex w-full flex-wrap items-center justify-end gap-2">
               {query.data.hasRaw && (
                 <a
                   href={mailboxApi.rawUrl(query.data.id)}
                   download={`${query.data.id}.eml`}
-                  className={`inline-flex min-h-10 flex-1 basis-40 items-center justify-center gap-2 rounded-full bg-glaze-pill px-3 text-center text-[13.5px] font-semibold text-glaze-ink no-underline hover:bg-glaze-line/70 ${PRESS_CLASS}`}
+                  className={`inline-flex me-auto min-h-9 items-center justify-center gap-2 rounded-full bg-glaze-pill px-3 text-center text-[13.5px] font-semibold text-glaze-ink no-underline hover:bg-glaze-line/70 ${PRESS_CLASS}`}
                 >
                   <DownloadSimple size={16} weight="bold" aria-hidden="true" />
                   {t("messages.detail.downloadRaw")}
@@ -179,10 +179,11 @@ export function MessageDetail({
               )}
               <Button
                 type="button"
-                variant="danger"
+                variant="ghost"
+                size="sm"
                 onClick={() => setConfirmOpen(true)}
                 disabled={batch.isPending}
-                className={query.data.hasRaw ? "shrink-0" : "w-full"}
+                className="shrink-0 text-glaze-danger-fg hover:bg-glaze-coral-100 hover:text-glaze-coral-700"
               >
                 <Trash size={15} weight="bold" aria-hidden="true" />
                 {t("messages.delete")}
@@ -218,7 +219,7 @@ export function MessageDetail({
         onOpenChange={(open) => {
           if (!open && !batch.isPending) setConfirmOpen(false);
         }}
-        title={t("messages.deleteConfirmTitle")}
+        title={t("messages.deleteConfirmTitle", { count: 1 })}
         description={t("messages.deleteConfirmDesc", { count: 1 })}
         footer={
           <div className="flex justify-end gap-2.5">

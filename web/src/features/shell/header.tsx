@@ -25,6 +25,11 @@ export function Header({ page }: { page: Page }) {
     page === "overview" || page === "glance" || page === "messages" || page === "sent";
   const { isRefreshing: fetching, refresh } = usePageRefresh(page);
 
+  const refreshLabel = fetching
+    ? t("common.refreshing")
+    : page === "glance"
+      ? t("glance.reload")
+      : t("common.refresh");
   const rangeOptions: SegmentedOption<RangeKey>[] = [
     { value: "1d", label: t("common.range1d") },
     { value: "7d", label: t("common.range7d") },
@@ -94,14 +99,11 @@ export function Header({ page }: { page: Page }) {
                 onValueChange={(range) => setView({ range })}
               />
             )}
-            <Tooltip
-              content={fetching ? t("common.refreshing") : t("common.refresh")}
-              side="bottom"
-            >
+            <Tooltip content={refreshLabel} side="bottom">
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={fetching ? t("common.refreshing") : t("common.refresh")}
+                aria-label={refreshLabel}
                 onClick={refresh}
                 disabled={fetching}
                 className="h-9 w-9"

@@ -15,11 +15,7 @@ import { Button } from "@/components/ui/button";
 import { CountBadge } from "@/components/ui/count-badge";
 import { CATEGORY_ORDER } from "@/lib/labels";
 import { PRESS_CLASS } from "@/lib/motion";
-import {
-  hasActiveMailboxFilters,
-  type MailboxFilters,
-  type MailboxViewState,
-} from "@/lib/url-state";
+import type { MailboxFilters, MailboxViewState } from "@/lib/url-state";
 
 const ALL_VALUE = "__all__";
 
@@ -62,6 +58,11 @@ export function MessageFilters({ filters, counts, onChange }: MessageFiltersProp
     const tId = setTimeout(() => onChange({ q: next }, { replace: true }), 300);
     return () => clearTimeout(tId);
   }, [q, filters.q, onChange, composing]);
+
+  function clearFilters() {
+    onChange({ category: "", hasKeyInfo: "", unreadOnly: false });
+    document.getElementById(`${filterId}-search`)?.focus();
+  }
 
   const categoryOptions: SelectOption[] = [
     { value: ALL_VALUE, label: t("messages.allCategories") },
@@ -119,7 +120,7 @@ export function MessageFilters({ filters, counts, onChange }: MessageFiltersProp
               key={v}
               type="button"
               aria-pressed={active}
-              onClick={() => onChange({ view: v })}
+              onClick={() => !active && onChange({ view: v })}
               className={cn(
                 "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent forced-colors:aria-[pressed=true]:outline-2",
                 PRESS_CLASS,
@@ -141,10 +142,14 @@ export function MessageFilters({ filters, counts, onChange }: MessageFiltersProp
           method="get"
           action="/dashboard/messages"
           className="flex flex-wrap items-center gap-2.5"
-          onSubmit={(e) => e.preventDefault()}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!composing && q.trim() !== filters.q) onChange({ q: q.trim() }, { replace: true });
+          }}
         >
           <SearchInput
             aria-label={t("messages.searchAria")}
+            id={`${filterId}-search`}
             name="q"
             type="search"
             autoCorrect="off"
@@ -169,7 +174,7 @@ export function MessageFilters({ filters, counts, onChange }: MessageFiltersProp
               showFilters ? "flex" : "hidden",
             )}
           >
-            <div className="w-[152px] max-md:flex-1">
+            <div className="w-[152px] max-md:min-w-[130px] max-md:flex-1">
               <Select
                 aria-label={t("messages.filterCategoryAria")}
                 value={filters.category || ALL_VALUE}
@@ -182,7 +187,7 @@ export function MessageFilters({ filters, counts, onChange }: MessageFiltersProp
               />
             </div>
 
-            <div className="w-[158px] max-md:flex-1">
+            <div className="w-[158px] max-md:min-w-[130px] max-md:flex-1">
               <Select
                 aria-label={t("mailbox.filterKeyInfoAria")}
                 value={filters.hasKeyInfo || ALL_VALUE}
@@ -202,19 +207,27 @@ export function MessageFilters({ filters, counts, onChange }: MessageFiltersProp
                 label={t("mailbox.unreadOnly")}
               />
             </div>
+            {count > 0 && (
+              <Button variant="ghost" size="sm" type="button" onClick={clearFilters}>
+                {t("messages.clearFilters")}
+              </Button>
+            )}
           </div>
-          {hasActiveMailboxFilters(filters) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              type="button"
-              onClick={() => {
-                setQ("");
-                onChange({ q: "", category: "", hasKeyInfo: "", unreadOnly: false });
-              }}
-            >
-              {t("messages.clearFilters")}
-            </Button>
+          {!showFilters && count > 0 && (
+            <div className="flex w-full flex-wrap items-center gap-2 md:hidden">
+              <span className="flex-1 text-xs font-medium text-glaze-label">
+                {[
+                  filters.category && t(`domain.categories.${filters.category}`),
+                  filters.hasKeyInfo && t(`mailbox.keyInfoFilter.${filters.hasKeyInfo}`),
+                  filters.unreadOnly && t("mailbox.unreadOnly"),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                {t("messages.clearFilters")}
+              </Button>
+            </div>
           )}
         </form>
       </search>

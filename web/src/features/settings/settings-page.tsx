@@ -232,6 +232,9 @@ export function SettingsPage() {
   if (!d) return null;
   const set = <F extends keyof Settings>(key: F, value: Settings[F]) =>
     draft.update((s) => ({ ...s, [key]: value }));
+  const changedSections = SETTINGS_SECTIONS.filter(
+    (id) => sectionIsDirty(id, d, query.data.data) || (id === "ai" && rulesDraft.dirty),
+  );
   const e = draft.errors;
   const ro = query.data.readonly;
 
@@ -337,11 +340,7 @@ export function SettingsPage() {
                 id === "ai"
                   ? sectionHasError("ai", e) || Object.keys(rulesDraft.errors).length > 0
                   : sectionHasError(id, e);
-              const isDirty =
-                id === "ai"
-                  ? sectionIsDirty("ai", d, query.data.data) || rulesDraft.dirty
-                  : sectionIsDirty(id, d, query.data.data);
-
+              const isDirty = changedSections.includes(id);
               return (
                 <button
                   key={id}
@@ -596,6 +595,7 @@ export function SettingsPage() {
 
           <SaveBar
             dirty={anyDirty}
+            sections={changedSections.map((id) => t(`settings.nav.${id}`))}
             saving={draft.saving || rulesDraft.saving}
             feedback={combinedFeedback}
             onSave={handleSaveAll}

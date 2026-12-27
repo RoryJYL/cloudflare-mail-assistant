@@ -13,6 +13,7 @@ export function AppShell({ page, children }: { page: Page; children: ReactNode }
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset inner scroll container on page change
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
+    scrollRef.current?.parentElement?.scrollTo({ top: 0 });
   }, [page]);
 
   return (
@@ -28,7 +29,7 @@ export function AppShell({ page, children }: { page: Page; children: ReactNode }
           {t("header.skip")}
         </a>
         <Sidebar page={page} />
-        <SidebarInset className="min-h-0 overflow-hidden">
+        <SidebarInset className="dashboard-inset min-h-0 overflow-hidden">
           <div className="mx-auto w-full max-w-[1360px] shrink-0">
             <Header page={page} />
           </div>

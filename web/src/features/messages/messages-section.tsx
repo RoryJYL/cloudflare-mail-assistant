@@ -1,5 +1,4 @@
-import { Archive, CheckCircle, Trash } from "@phosphor-icons/react";
-import type { BatchOp } from "@server/api/contract";
+import { Trash } from "@phosphor-icons/react";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useBatchMessages, useMailboxCounts, useMailboxMessages } from "@/api";
@@ -9,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Tile } from "@/components/ui/tile";
 import { useToast } from "@/components/ui/toast";
 import { GlanceMiniBar } from "@/features/glance/glance-mini-bar";
+import { SelectionBar } from "@/features/messages/selection-bar";
 import { useMailAction } from "@/features/messages/use-mail-action";
 import { useMailSelection } from "@/features/messages/use-mail-selection";
 import {
@@ -44,8 +44,10 @@ export function MessagesSection({
 
   const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   const filtered = hasActiveMailboxFilters(filters);
+  const onlySearch =
+    Boolean(filters.q) && !filters.category && !filters.hasKeyInfo && !filters.unreadOnly;
 
-  const { checkedIds, setCheckedIds, visibleChecked, toggleCheck, toggleAll } = useMailSelection(
+  const { checkedIds, setCheckedIds, selected, toggleCheck, toggleAll } = useMailSelection(
     items,
     JSON.stringify(filters),
   );
@@ -61,23 +63,6 @@ export function MessagesSection({
   const copy = useCopy();
   const handleCopyValue = (label: string, value: string) =>
     void copy(value, t("mailbox.copiedValue", { label }));
-
-  async function runBatch(op: BatchOp) {
-    if (!visibleChecked.length) return;
-    const ids = visibleChecked;
-    try {
-      const res = await batch.mutateAsync({ ids, op });
-      setCheckedIds(new Set());
-      toast({ title: t("mailbox.batchDone", { count: res.affected }), status: "normal" });
-    } catch (err) {
-      toast({
-        title: t("common.actionFailed", {
-          message: err instanceof Error ? err.message : String(err),
-        }),
-        status: "error",
-      });
-    }
-  }
 
   async function confirmDelete() {
     if (!confirmIds?.length) return;
@@ -102,60 +87,18 @@ export function MessagesSection({
     }
   }
 
-  const archiveOp: BatchOp = filters.view === "archived" ? "unarchive" : "archive";
-
   return (
     <Tile size="f" tone="white" className="flex flex-col gap-4">
       <GlanceMiniBar />
       <MessageFilters filters={filters} counts={countsQuery.data} onChange={onChange} />
 
-      {visibleChecked.length > 0 && (
-        <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-inner bg-glaze-active-bg px-4 py-2.5">
-          <span className="text-[13px] font-semibold text-glaze-active-fg">
-            {t("messages.selectedCount", { count: visibleChecked.length })}
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setCheckedIds(new Set())}
-            >
-              {t("messages.clearSelection")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={batch.isPending}
-              onClick={() => void runBatch("mark_read")}
-            >
-              <CheckCircle size={14} weight="bold" aria-hidden="true" />
-              {t("mailbox.markRead")}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={batch.isPending}
-              onClick={() => void runBatch(archiveOp)}
-            >
-              <Archive size={14} weight="bold" aria-hidden="true" />
-              {archiveOp === "archive" ? t("mailbox.archive") : t("mailbox.unarchive")}
-            </Button>
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              onClick={() => setConfirmIds(visibleChecked)}
-              disabled={batch.isPending}
-            >
-              <Trash size={14} weight="bold" aria-hidden="true" />
-              {t("messages.deleteSelected", { count: visibleChecked.length })}
-            </Button>
-          </div>
-        </div>
-      )}
+      <SelectionBar
+        selected={selected}
+        inbound={true}
+        batch={batch}
+        onClear={() => setCheckedIds(new Set())}
+        onDelete={() => setConfirmIds(selected.map((m) => m.id))}
+      />
 
       {query.isError && !query.isFetchNextPageError && (
         <AlertBannerCard
@@ -171,19 +114,23 @@ export function MessagesSection({
         <p className="m-0 py-10 text-center text-[13.5px] text-glaze-subtle" aria-live="polite">
           {t("messages.loadingList")}
         </p>
-      ) : items.length === 0 && !query.isError ? (
+      ) : !items.length && query.isError ? null : items.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-inner bg-glaze-soft py-10 text-center text-glaze-muted">
           <p role="status" className="m-0 text-[14px] font-medium">
-            {filtered ? t("messages.emptyFiltered") : t("mailbox.emptyView")}
+            {onlySearch
+              ? t("messages.emptySearch")
+              : filtered
+                ? t("messages.emptyFiltered")
+                : t(`mailbox.empty.${filters.view}`)}
           </p>
-          {!filtered && filters.view !== "all" && (
+          {filters.view !== "all" && (
             <Button
               type="button"
               variant="secondary"
               size="sm"
               onClick={() => onChange({ view: "all" })}
             >
-              {t("mailbox.views.all")}
+              {filtered ? t("messages.expandSearch") : t("mailbox.views.all")}
             </Button>
           )}
         </div>
@@ -225,7 +172,7 @@ export function MessagesSection({
         onOpenChange={(open) => {
           if (!open && !batch.isPending) setConfirmIds(null);
         }}
-        title={t("messages.deleteConfirmTitle")}
+        title={t("messages.deleteConfirmTitle", { count: confirmIds?.length ?? 0 })}
         description={t("messages.deleteConfirmDesc", { count: confirmIds?.length ?? 0 })}
         footer={
           <div className="flex justify-end gap-2.5">

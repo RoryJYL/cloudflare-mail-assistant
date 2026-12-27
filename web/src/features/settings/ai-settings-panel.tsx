@@ -102,6 +102,7 @@ export function AiSettingsPanel({
         <div className="max-w-full overflow-x-auto pb-0.5">
           <SegmentedControl
             aria-label={t("rules.tabsAria")}
+            className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&_[role=tab]]:h-auto max-sm:[&_[role=tab]]:min-h-9 max-sm:[&_[role=tab]]:whitespace-normal max-sm:[&_[role=tab]]:px-1"
             size="sm"
             value={tab}
             options={tabs}

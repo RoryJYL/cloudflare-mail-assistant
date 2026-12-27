@@ -24,8 +24,22 @@
   }
 }
 
-[data-slot="table-container"]:has(> [data-mailbox]) input[type="checkbox"] {
-  vertical-align: middle;
+/* In a single scrolling list, selecting a row must not push it away from the pointer. */
+@media (width < 768px), (height < 740px) {
+  [data-mail-selection] {
+    order: 1;
+    top: auto;
+    bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+  [data-app-scroll]:has([data-mail-selection]) {
+    scroll-padding-bottom: 8rem;
+  }
+}
+@media (height < 460px) {
+  [data-mail-selection] {
+    position: static;
+    order: 0;
+  }
 }
 
 @container mailbox (width < 54rem) {

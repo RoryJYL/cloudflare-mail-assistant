@@ -26,6 +26,10 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
+              name: "base-ui",
+              test: /\/node_modules\/@base-ui\//,
+            },
+            {
               name: "framework",
               test: /\/node_modules\/(react|@tanstack\/)/,
             },

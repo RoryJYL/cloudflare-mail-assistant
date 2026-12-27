@@ -21,11 +21,9 @@ import { useDateFormat } from "@/lib/format";
 export function DraftsSection({
   active,
   onEditDraft,
-  onComposeNew,
 }: {
   active: boolean;
   onEditDraft: (draft: DraftRecord) => void;
-  onComposeNew: () => void;
 }) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -105,20 +103,18 @@ export function DraftsSection({
         <p className="m-0 py-10 text-center text-[13.5px] text-glaze-subtle" aria-live="polite">
           {t("common.loading")}
         </p>
-      ) : allItems.length === 0 && !query.isError ? (
-        <div className="flex flex-col items-center gap-3 rounded-inner bg-glaze-soft py-12 text-center text-glaze-muted">
-          <p className="m-0 text-[14px] font-medium">{t("mailbox.compose.draftsEmpty")}</p>
-          <Button type="button" variant="primary" size="sm" onClick={onComposeNew}>
-            <PencilSimpleLine size={15} weight="bold" aria-hidden="true" />
-            {t("mailbox.composeBtn")}
-          </Button>
-        </div>
-      ) : filteredItems.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-inner bg-glaze-soft py-10 text-center text-glaze-muted">
-          <p className="m-0 text-[14px] font-medium">{t("messages.emptyFiltered")}</p>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setQ("")}>
-            {t("messages.clearFilters")}
-          </Button>
+      ) : !allItems.length && query.isError ? null : allItems.length === 0 ||
+        filteredItems.length === 0 ? (
+        <div
+          role="status"
+          className="flex flex-col items-center gap-2 rounded-inner bg-glaze-soft px-4 py-10 text-center"
+        >
+          <p className="m-0 text-[14px] font-semibold text-glaze-ink">
+            {allItems.length ? t("outbox.noMatchingDrafts") : t("mailbox.compose.draftsEmpty")}
+          </p>
+          {!allItems.length && (
+            <p className="m-0 text-[13px] text-glaze-label">{t("outbox.draftHint")}</p>
+          )}
         </div>
       ) : (
         <Table

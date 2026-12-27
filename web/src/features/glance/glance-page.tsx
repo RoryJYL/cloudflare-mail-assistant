@@ -1,4 +1,4 @@
-import { ArrowsClockwise, CheckCircle, GearSix } from "@phosphor-icons/react";
+import { CheckCircle, GearSix, Sparkle } from "@phosphor-icons/react";
 import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { cn } from "cn";
 import { useCallback, useMemo, useState } from "react";
@@ -165,11 +165,11 @@ export function GlancePage() {
             disabled={isRunning}
             onClick={() => void handleRefresh(effectiveHours)}
           >
-            <ArrowsClockwise
+            <Sparkle
               size={14}
               weight="bold"
               aria-hidden="true"
-              className={cn(isRunning && "animate-spin")}
+              className={cn(isRunning && "motion-safe:animate-pulse")}
             />
             {isRunning
               ? t("glance.refreshingBtn")
@@ -182,7 +182,8 @@ export function GlancePage() {
             type="button"
             variant="ghost"
             size="icon"
-            aria-label={t("nav.settings")}
+            aria-label={t("settings.nav.ai")}
+            title={t("settings.nav.ai")}
             onClick={() => navigate(`${PAGE_PATH.settings}?section=ai`)}
             className="h-8 w-8"
           >
@@ -236,10 +237,10 @@ export function GlancePage() {
         (!loadError &&
           (isRunning ? (
             <Tile size="f" tone="white" className="items-center gap-2.5 py-16 text-center">
-              <ArrowsClockwise
+              <Sparkle
                 size={24}
                 weight="bold"
-                className="animate-spin text-glaze-muted"
+                className="motion-safe:animate-pulse text-glaze-muted"
                 aria-hidden="true"
               />
               <p aria-live="polite" className="m-0 text-[14px] text-glaze-subtle">
