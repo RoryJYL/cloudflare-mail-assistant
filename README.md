@@ -106,6 +106,8 @@ npm run deploy
 
 如需开启 Web 看板（Cloudflare Access 鉴权）或 Telegram 机器人推送，按 `wrangler.jsonc` 中的注释补充环境变量或执行 `npx wrangler secret put TELEGRAM_BOT_TOKEN` 即可。
 
+Telegram 默认使用 `TELEGRAM_FORMAT=rich`。点开发件域名和收件邮箱一行可查看邮件详情。若常用客户端无法显示富消息，在实际部署配置的 `vars` 中将 `TELEGRAM_FORMAT` 设为 `classic` 并重新部署，所有设备将收到带可展开引用的普通消息。两种格式都保留验证码遮罩和复制按钮。发件域名未通过 DMARC 验证时，风险提示置顶并隐藏复制按钮。接口明确拒绝富消息格式时会自动回退，客户端显示异常无法触发回退。
+
 ---
 
 ## English
@@ -190,3 +192,5 @@ npm run deploy
 ```
 
 Optional Web Dashboard (Cloudflare Access) and Telegram notification settings (`npx wrangler secret put TELEGRAM_BOT_TOKEN`) are documented inline in `wrangler.jsonc`.
+
+Telegram defaults to `TELEGRAM_FORMAT=rich`. Expand the sender domain and recipient row for details. If a client cannot display rich messages, set `TELEGRAM_FORMAT` to `classic` in the deployed configuration's `vars` and redeploy. All devices will receive standard messages with expandable quotes. Both formats mask verification codes and offer a copy button. If DMARC does not pass, the warning appears first and copy buttons are omitted. Automatic fallback handles explicit API format rejections only. The bot cannot detect client rendering issues.

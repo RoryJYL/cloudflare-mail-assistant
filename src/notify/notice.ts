@@ -8,7 +8,7 @@ import type {
 } from "../domain/types";
 import { truncate } from "../lib/text";
 import { formatDateTime } from "../render/format";
-import { CATEGORY_LABEL, IMPORTANCE_LABEL, resolvedByLabel } from "../render/labels";
+import { CATEGORY_LABEL, resolvedByLabel } from "../render/labels";
 
 export interface Fact {
   label: string;
@@ -21,7 +21,6 @@ export interface SummaryNotice {
   category: Category;
   categoryLabel: string;
   importance: Importance;
-  importanceLabel: string;
   confidence: number;
   subject: string;
   title: string;
@@ -31,7 +30,6 @@ export interface SummaryNotice {
   facts: Fact[];
   sender: { name: string | null; address: string } | null;
   envelopeTo: string;
-  receivedAt: Date;
   when: string;
   auth: AuthResult;
   spoofWarning: boolean;
@@ -64,7 +62,6 @@ export function toSummaryNotice(input: SummaryNoticeInput): SummaryNotice {
     category: c.category,
     categoryLabel: CATEGORY_LABEL[c.category],
     importance: c.importance,
-    importanceLabel: IMPORTANCE_LABEL[c.importance],
     confidence: c.confidence,
     subject,
     title: truncate(
@@ -77,7 +74,6 @@ export function toSummaryNotice(input: SummaryNoticeInput): SummaryNotice {
     facts,
     sender: mail.from ? { name: mail.from.name ?? null, address: mail.from.address } : null,
     envelopeTo: input.envelopeTo,
-    receivedAt: input.receivedAt,
     when: formatDateTime(input.receivedAt, input.timeZone),
     auth: signals.auth,
     spoofWarning: signals.auth.dmarc !== "pass",

@@ -65,7 +65,9 @@
     // Telegram 推送（可选）：机器人令牌是 secret，用 `npx wrangler secret put TELEGRAM_BOT_TOKEN` 设置；
     // 会话 id 在看板设置页「查找会话」里找到后填这里。推送开关在设置页
     "TELEGRAM_CHAT_ID": "",
-    // 看板地址，通知里的「在看板中查看」按钮用
+    // 默认富消息。若常用客户端无法展示，改为 classic（普通消息 + 可展开引用）。
+    "TELEGRAM_FORMAT": "rich",
+    // 看板地址，通知里的「查看邮件」按钮用
     "DASHBOARD_URL": "",
     // 看板登录交给 Cloudflare Access。团队域名形如 https://<团队名>.cloudflareaccess.com
     "ACCESS_TEAM_DOMAIN": "",

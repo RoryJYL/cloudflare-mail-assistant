@@ -4,7 +4,7 @@ import { telegramChannel } from "../notify/factory";
 import type { SummaryNotice } from "../notify/notice";
 import { chatLabel, type TelegramApi, TelegramError } from "../notify/telegram/api";
 import type { Settings } from "../policy/schema";
-import { formatTime } from "../render/format";
+import { formatDateTime } from "../render/format";
 import type {
   ApiErrorBody,
   TelegramChatsResponse,
@@ -16,7 +16,9 @@ import { json } from "./http";
 export interface TelegramApiDeps {
   config: Pick<Config, "telegram" | "telegramIssue" | "dashboardUrl" | "sender" | "timezone">;
   token: string | null;
-  api: (token: string) => Pick<TelegramApi, "getMe" | "recentChats" | "sendMessage">;
+  api: (
+    token: string,
+  ) => Pick<TelegramApi, "getMe" | "recentChats" | "sendMessage" | "sendRichMessage">;
   settings: () => Promise<Settings>;
   logger: Logger;
   now: () => Date;
@@ -95,29 +97,22 @@ async function test(deps: TelegramApiDeps): Promise<Response> {
 }
 
 function sampleNotice(deps: TelegramApiDeps): SummaryNotice {
-  const now = deps.now();
   return {
     kind: "summary",
     id: null,
-    category: "action_required",
+    category: "verification",
     categoryLabel: "测试",
-    importance: "high",
-    importanceLabel: "高",
-    confidence: 0.92,
-    subject: "测试消息：账单将于 12 月 10 日到期",
-    title: "[验证码 482913] 测试消息：账单将于 12 月 10 日到期",
-    summary: "测试消息。真实邮件此处为摘要：发件人、事项、需要的操作。",
-    keyPoints: ["验证码默认遮罩，用下方按钮复制", "金额、单号点按复制"],
+    importance: "normal",
+    confidence: 0.99,
+    subject: "测试消息 · 登录验证码",
+    title: "[验证码 482913] 测试消息 · 登录验证码",
+    summary: "示例验证码在 10 分钟内有效。",
+    keyPoints: ["仅用于测试推送样式，不能用于登录。"],
     code: "482913",
-    facts: [
-      { label: "金额", value: "¥3,200.00" },
-      { label: "截止", value: "12月10日" },
-      { label: "单号", value: "SF1234567890" },
-    ],
+    facts: [],
     sender: { name: deps.config.sender.name, address: deps.config.sender.address },
     envelopeTo: deps.config.sender.address,
-    receivedAt: now,
-    when: formatTime(now, deps.config.timezone),
+    when: formatDateTime(deps.now(), deps.config.timezone),
     auth: { spf: "pass", dkim: "pass", dmarc: "pass", authservId: null },
     spoofWarning: false,
     path: "测试消息",

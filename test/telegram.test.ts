@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { loadConfig } from "../src/config";
 import type { TelegramStatusResponse } from "../src/dashboard/contract";
 import { handleTelegramApi, type TelegramApiDeps } from "../src/dashboard/telegram-api";
@@ -6,8 +6,13 @@ import { silentLogger } from "../src/lib/logger";
 import { parseMail } from "../src/mail/parse";
 import { broadcast, type NoticeChannel } from "../src/notify/channel";
 import { createChannels } from "../src/notify/factory";
-import { toSummaryNotice } from "../src/notify/notice";
-import { type SendMessageParams, TelegramApi, TelegramError } from "../src/notify/telegram/api";
+import { type SummaryNotice, toSummaryNotice } from "../src/notify/notice";
+import {
+  type SendMessageParams,
+  type SendRichMessageParams,
+  TelegramApi,
+  TelegramError,
+} from "../src/notify/telegram/api";
 import { TelegramChannel } from "../src/notify/telegram/channel";
 import { hashtag, MAX_TEXT, summaryTemplate } from "../src/notify/telegram/templates";
 import { handleEmail } from "../src/pipeline/handle-email";
@@ -39,7 +44,13 @@ async function notice(over: Parameters<typeof classification>[0] = {}, mailOpts 
 
 class RecordingApi {
   sent: SendMessageParams[] = [];
+  rich: SendRichMessageParams[] = [];
   fail: Error | null = null;
+  async sendRichMessage(p: SendRichMessageParams) {
+    this.rich.push(p);
+    if (this.fail) throw this.fail;
+    return {};
+  }
   async sendMessage(p: SendMessageParams) {
     if (this.fail) throw this.fail;
     this.sent.push(p);
@@ -87,32 +98,77 @@ describe("SummaryNotice", () => {
 });
 
 describe("Telegram 摘要模板", () => {
-  it("验证码在第一行并遮罩（不和 code 嵌套），用按钮复制；转义 HTML；摘要在引用块里", async () => {
-    const n = await notice({
-      category: "verification",
-      summary: "登录验证码 <b>",
-      keyInfo: { verificationCode: "482913", trackingNumber: "SF1" },
-    });
+  it("登录验证码在标题下遮罩，提取有效期，正文去重，详情保留原文", async () => {
+    const n = await notice(
+      {
+        category: "verification",
+        summary: "Vicu 发送登录验证码，需在 10 分钟内使用",
+        keyInfo: { verificationCode: "482913" },
+      },
+      { subject: "你的 Vicu 登录验证码", from: "Vicu <no-reply@app.vicu.trading>" },
+    );
     const m = summaryTemplate(opts).render(n);
-    const lines = m.text.split("\n");
-    expect(lines[0]).toBe("验证码 <tg-spoiler>482913</tg-spoiler>");
-    expect(lines[1]).toBe("<b>Invoice &lt;42&gt;</b>");
-    expect(m.text).toContain("<blockquote>登录验证码 &lt;b&gt;</blockquote>");
-    expect(m.text).toContain("<b>单号</b> <code>SF1</code>");
+    expect(m.html.split("<details>")[0]).toBe(
+      "<p><b>Vicu 登录验证码</b><br><tg-spoiler>482913</tg-spoiler> · 10 分钟内有效</p>",
+    );
+    expect(m.html).toContain("<summary>app.vicu.trading → me@mydomain.net</summary>");
+    expect(m.html).toContain("你的 Vicu 登录验证码");
+    expect(m.html).toContain(n.summary);
     expect(m.buttons).toEqual([
-      { text: "复制验证码", copy_text: { text: "482913" } },
-      { text: "在看板中查看", url: "https://assistant.example.com/dashboard/messages?id=msg-1" },
+      { text: "复制验证码", copy_text: { text: "482913" }, style: "primary" },
+      { text: "查看邮件", url: "https://assistant.example.com/dashboard/messages?id=msg-1" },
     ]);
     expect(m.silent).toBe(false);
   });
 
-  it("没有验证码时第一行是主题；详情折叠；末尾是可点的分类标签", async () => {
-    const n = await notice({ importance: "high", keyPoints: ["要点一"] });
+  it("配对邮件未提取验证码时不生成复制按钮和虚构的期限", async () => {
+    const n = await notice({ category: "verification", summary: "请验证邮箱并输入配对码。" });
     const m = summaryTemplate(opts).render(n);
-    expect(m.text.split("\n")[0]).toBe("<b>Invoice &lt;42&gt;</b>");
-    expect(m.text).toMatch(/<blockquote expandable><b>要点<\/b>\n• 要点一/);
-    expect(m.text).toContain("鉴权 SPF 通过 · DKIM 通过 · DMARC 通过");
-    expect(m.text).toMatch(/#通知 #重要 · 2026\/11\/30 18:10$/);
+    expect(m.html).toContain(n.summary);
+    expect(m.html).not.toMatch(/tg-spoiler|有效/);
+    expect(m.buttons.map((b) => b.text)).toEqual(["查看邮件"]);
+  });
+
+  it("转义 HTML，区分重要标签和分类，普通消息用可展开引用", async () => {
+    const n = await notice({
+      importance: "high",
+      keyPoints: ["要点一"],
+      summary: "<details> & <b>",
+    });
+    const m = summaryTemplate(opts).render(n);
+    expect(m.text.split("\n")[0]).toBe("<b>Invoice &lt;42&gt;</b>  #重要");
+    expect(m.text).toContain("<blockquote expandable>");
+    expect(m.text).not.toContain("<details>");
+    for (const body of [m.html, m.text]) {
+      expect(body).toContain("&lt;details&gt; &amp; &lt;b&gt;");
+      expect(body).toContain("• 要点一");
+      expect(body).toContain("SPF 通过 · DKIM 通过 · DMARC 通过");
+      expect(body).toContain("2026/11/30 18:10");
+      expect(body).toContain("#通知");
+    }
+  });
+
+  it("金额、截止和单号在短摘要中只出现一次，单号可复制", async () => {
+    const n = await notice({
+      summary: "请在 12 月 31 日前支付 ¥128.00。",
+      keyInfo: { amount: "¥128.00", deadline: "12 月 31 日", trackingNumber: "SF&001" },
+    });
+    const m = summaryTemplate(opts).render(n);
+    const lead = m.html.split("<details>")[0];
+    expect(lead).toContain("请在 <b>12 月 31 日</b>前支付 <b>¥128.00</b>。");
+    expect(lead?.match(/¥128/g)).toHaveLength(1);
+    expect(lead).toContain("单号 <code>SF&amp;001</code>");
+    expect(m.buttons[0]).toEqual({ text: "复制单号", copy_text: { text: "SF&001" } });
+  });
+
+  it("有效期不从无关的重试时间推断，长标题末尾的事实仍然显示", async () => {
+    const n = await notice(
+      { summary: "请在 10 分钟后重试。", keyInfo: { verificationCode: "A1BC", amount: "¥99" } },
+      { subject: `${"长".repeat(90)}¥99` },
+    );
+    const m = summaryTemplate(opts).render(n);
+    expect(m.html).not.toContain("分钟内有效");
+    expect(m.html.split("<details>")[0]).toContain("<b>¥99</b>");
   });
 
   it("不紧急的静音；关掉静音设置后都响铃；没有看板地址就不带看板按钮", async () => {
@@ -124,16 +180,23 @@ describe("Telegram 摘要模板", () => {
 
   it("超长内容收缩到 Telegram 上限以内", async () => {
     const n = await notice({
-      summary: "长".repeat(5000),
-      keyPoints: Array.from({ length: 5 }, () => "点".repeat(900)),
+      summary: "&".repeat(5000),
+      keyPoints: Array.from({ length: 5 }, (_, i) => `${i}${"<".repeat(900)}`),
     });
-    expect(summaryTemplate(opts).render(n).text.length).toBeLessThanOrEqual(MAX_TEXT);
+    const m = summaryTemplate(opts).render(n);
+    expect(m.text.length).toBeLessThanOrEqual(MAX_TEXT);
+    expect(m.text).toMatch(/<\/blockquote>$/);
+    expect(m.text).toContain("DMARC 通过");
+    expect(m.html).toContain("• 4&lt;");
+    expect(m.html).toMatch(/<\/details>$/);
   });
 
   it("DMARC 未通过时在摘要前提醒", async () => {
-    const n = { ...(await notice()), spoofWarning: true };
-    const text = summaryTemplate(opts).render(n).text;
-    expect(text.indexOf("可能是冒充")).toBeLessThan(text.indexOf("<blockquote>"));
+    const n = { ...(await notice()), spoofWarning: true, code: "451671" };
+    const m = summaryTemplate(opts).render(n);
+    expect(m.text).toMatch(/^<b>⚠️ .*DMARC.*可能是冒充/);
+    expect(m.html).toMatch(/^<p><b>⚠️ /);
+    expect(m.buttons.map((b) => b.text)).toEqual(["在看板中核对"]);
   });
 
   it("话题标签去掉不允许的字符", () => {
@@ -203,21 +266,109 @@ describe("TelegramApi", () => {
 });
 
 describe("渠道", () => {
+  function observeFormats(n: SummaryNotice) {
+    const message = summaryTemplate(opts).render(n);
+    const rich = vi.spyOn(message, "html", "get");
+    const classic = vi.spyOn(message, "text", "get");
+    const render = vi.fn(() => message);
+    return { rich, classic, templates: { summary: { render } } };
+  }
+
   it("按设置决定是否接受重点邮件即时通知", async () => {
+    const api = new RecordingApi();
+    const n = await notice();
+    const { rich, classic, templates } = observeFormats(n);
+    const ch = new TelegramChannel(api, {
+      chatId: "42",
+      summaries: true,
+      templates,
+    });
+    expect(ch.accepts(n)).toBe(true);
+    await ch.send(n);
+    expect(rich).toHaveBeenCalledTimes(1);
+    expect(classic).not.toHaveBeenCalled();
+    expect(api.rich[0]).toMatchObject({
+      chat_id: "42",
+      rich_message: { html: expect.stringContaining("<details>") },
+      disable_notification: true,
+    });
+  });
+
+  it("风险消息禁用富消息自动链接，保留受信任的看板入口", async () => {
     const api = new RecordingApi();
     const ch = new TelegramChannel(api, {
       chatId: "42",
       summaries: true,
       templates: { summary: summaryTemplate(opts) },
     });
-    const n = await notice();
-    expect(ch.accepts(n)).toBe(true);
+    const n = await notice({ summary: "请访问 https://billing.example 支付" });
+    await ch.send({ ...n, auth: { ...n.auth, dmarc: "fail" }, spoofWarning: true });
+    expect(api.rich[0]?.rich_message.skip_entity_detection).toBe(true);
+    expect(api.rich[0]?.reply_markup?.inline_keyboard).toEqual([
+      [{ text: "在看板中核对", url: "https://assistant.example.com/dashboard/messages?id=msg-1" }],
+    ]);
+  });
+
+  it.each([
+    [404, "Not Found", true],
+    [400, "Bad Request: can't parse entities", true],
+    [400, "Bad Request: chat not found", false],
+    [403, "Forbidden", false],
+    [429, "Too many requests", false],
+    [500, "Server error", false],
+    [0, "Timeout", false],
+  ] as const)("富消息失败 %i %s 时只对明确格式拒绝回退", async (code, description, retry) => {
+    const n = await notice({ keyInfo: { verificationCode: "123456" } });
+    const { rich, classic, templates } = observeFormats(n);
+    const methods: string[] = [];
+    const api = new TelegramApi(TOKEN, {
+      fetch: async (url, init) => {
+        const method = String(url).split("/").pop() || "";
+        methods.push(method);
+        if (method === "sendRichMessage") {
+          if (!code) throw new Error("Timeout");
+          return Response.json({ ok: false, error_code: code, description }, { status: code });
+        }
+        const body = JSON.parse(String(init?.body));
+        expect(body.text).toContain("<blockquote expandable>");
+        expect(body.link_preview_options.is_disabled).toBe(true);
+        expect(body.reply_markup.inline_keyboard[0][0].copy_text.text).toBe("123456");
+        return Response.json({ ok: true, result: {} });
+      },
+    });
+    const ch = new TelegramChannel(api, {
+      chatId: "42",
+      summaries: true,
+      templates,
+    });
+    const pending = ch.send(n);
+    expect(classic).not.toHaveBeenCalled();
+    if (retry) await pending;
+    else await expect(pending).rejects.toBeInstanceOf(TelegramError);
+    expect(templates.summary.render).toHaveBeenCalledTimes(1);
+    expect(rich).toHaveBeenCalledTimes(1);
+    expect(classic).toHaveBeenCalledTimes(retry ? 1 : 0);
+    expect(methods).toEqual(retry ? ["sendRichMessage", "sendMessage"] : ["sendRichMessage"]);
+  });
+
+  it("兼容模式不尝试富消息，保留静音、按钮及遮罩", async () => {
+    const api = new RecordingApi();
+    const n = await notice({ keyInfo: { verificationCode: "987654" } });
+    const { rich, classic, templates } = observeFormats(n);
+    const ch = new TelegramChannel(api, {
+      chatId: "42",
+      format: "classic",
+      summaries: true,
+      templates,
+    });
     await ch.send(n);
-    expect(api.sent[0]).toMatchObject({
-      chat_id: "42",
-      parse_mode: "HTML",
-      disable_notification: true,
-      link_preview_options: { is_disabled: true },
+    expect(rich).not.toHaveBeenCalled();
+    expect(classic).toHaveBeenCalledTimes(1);
+    expect(api.rich).toHaveLength(0);
+    expect(api.sent[0]?.text).toContain("<tg-spoiler>987654</tg-spoiler>");
+    expect(api.sent[0]?.disable_notification).toBe(false);
+    expect(api.sent[0]?.reply_markup?.inline_keyboard[0]?.[0]).toMatchObject({
+      copy_text: { text: "987654" },
     });
   });
 
@@ -313,7 +464,15 @@ describe("Telegram 配置", () => {
   it("令牌和会话都正确时启用；配置错误只关闭 Telegram，不影响其他配置", () => {
     expect(
       loadConfig({ ...base, TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: "-1001234" }).telegram,
-    ).toEqual({ token: TOKEN, chatId: "-1001234" });
+    ).toEqual({ token: TOKEN, chatId: "-1001234", format: "rich" });
+    expect(
+      loadConfig({
+        ...base,
+        TELEGRAM_BOT_TOKEN: TOKEN,
+        TELEGRAM_CHAT_ID: "42",
+        TELEGRAM_FORMAT: "classic",
+      }).telegram?.format,
+    ).toBe("classic");
     const bad = loadConfig({ ...base, TELEGRAM_BOT_TOKEN: "nope", TELEGRAM_CHAT_ID: "42" });
     expect(bad.telegram).toBeNull();
     expect(bad.telegramIssue).toContain("格式错误");
@@ -376,9 +535,9 @@ describe("Telegram 看板接口", () => {
     const { d, api } = deps();
     const res = await handleTelegramApi("POST", "/telegram/test", post({}), d);
     expect(res?.status).toBe(200);
-    expect(api.sent[0]?.chat_id).toBe("42");
-    expect(api.sent[0]?.text).toContain("测试消息");
-    expect(api.sent[0]?.reply_markup?.inline_keyboard[0]?.[0]).toEqual({
+    expect(api.rich[0]?.chat_id).toBe("42");
+    expect(api.rich[0]?.rich_message.html).toContain("测试消息");
+    expect(api.rich[0]?.reply_markup?.inline_keyboard[0]?.[0]).toMatchObject({
       text: "复制验证码",
       copy_text: { text: "482913" },
     });
@@ -419,6 +578,7 @@ it("主题、摘要、要点和金额里的重复验证码不会出现在通知�
   );
   const result = summaryTemplate(opts).render(n);
   expect(result.text.match(/482913/g)).toHaveLength(1);
+  expect(result.html.match(/482913/g)).toHaveLength(1);
   expect(result.text).toContain("<tg-spoiler>482913</tg-spoiler>");
   expect(result.buttons[0]).toMatchObject({ copy_text: { text: "482913" } });
 });

@@ -1,14 +1,21 @@
 export type InlineButton =
   | { text: string; url: string }
-  | { text: string; copy_text: { text: string } };
+  | { text: string; copy_text: { text: string }; style?: "primary" };
 
-export interface SendMessageParams {
+interface DeliveryParams {
   chat_id: string;
+  disable_notification?: boolean;
+  reply_markup?: { inline_keyboard: InlineButton[][] };
+}
+
+export interface SendMessageParams extends DeliveryParams {
   text: string;
   parse_mode: "HTML";
-  disable_notification?: boolean;
   link_preview_options?: { is_disabled: boolean };
-  reply_markup?: { inline_keyboard: InlineButton[][] };
+}
+
+export interface SendRichMessageParams extends DeliveryParams {
+  rich_message: { html: string; skip_entity_detection?: boolean };
 }
 
 export interface TelegramChat {
@@ -67,6 +74,10 @@ export class TelegramApi {
 
   sendMessage(params: SendMessageParams): Promise<unknown> {
     return this.call("sendMessage", params);
+  }
+
+  sendRichMessage(params: SendRichMessageParams): Promise<unknown> {
+    return this.call("sendRichMessage", params);
   }
 
   getMe(): Promise<{ id: number; username: string; first_name: string }> {

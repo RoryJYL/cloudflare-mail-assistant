@@ -56,6 +56,7 @@ export interface Config {
 export interface TelegramConfig {
   token: string;
   chatId: string;
+  format?: "rich" | "classic";
 }
 
 export interface AiGatewayConfig {
@@ -114,7 +115,8 @@ function loadTelegram(env: Record<string, unknown>): Pick<Config, "telegram" | "
   if (!CHAT_ID_PATTERN.test(chatId)) {
     return { telegram: null, telegramIssue: "TELEGRAM_CHAT_ID 格式错误" };
   }
-  return { telegram: { token, chatId }, telegramIssue: null };
+  const format = env.TELEGRAM_FORMAT === "classic" ? "classic" : "rich";
+  return { telegram: { token, chatId, format }, telegramIssue: null };
 }
 
 function loadDashboardUrl(v: unknown): string | null {

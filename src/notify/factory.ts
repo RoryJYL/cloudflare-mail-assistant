@@ -22,11 +22,12 @@ export function telegramChannel(
   tg: NonNullable<Config["telegram"]>,
   dashboardUrl: string | null,
   settings: ChannelSettings,
-  api: Pick<TelegramApi, "sendMessage"> = new TelegramApi(tg.token),
+  api: Pick<TelegramApi, "sendMessage" | "sendRichMessage"> = new TelegramApi(tg.token),
 ): TelegramChannel {
   const opts = { dashboardUrl, quietNonUrgent: settings.telegramQuiet };
   return new TelegramChannel(api, {
     chatId: tg.chatId,
+    format: tg.format,
     summaries: settings.telegramSummaries,
     templates: { summary: summaryTemplate(opts) },
   });

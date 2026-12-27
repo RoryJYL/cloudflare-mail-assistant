@@ -4,7 +4,7 @@ import { formatAddress } from "../lib/address";
 import { escapeHtml } from "../lib/text";
 import { toSummaryNotice } from "../notify/notice";
 import type { OutgoingMail } from "../ports";
-import { formatDateTime, formatPercent } from "./format";
+import { formatPercent } from "./format";
 import {
   authLabel,
   authTone,
@@ -64,8 +64,7 @@ export function renderSummaryMail(input: SummaryMailInput): OutgoingMail {
   const subject = notice.title;
 
   const sender = formatAddress(mail.from);
-  const when = formatDateTime(input.receivedAt, config.timezone);
-  const dmarcWarn = signals.auth.dmarc !== "pass";
+  const { when, spoofWarning: dmarcWarn } = notice;
   const authLine = `SPF ${authLabel(signals.auth.spf)}，DKIM ${authLabel(signals.auth.dkim)}，DMARC ${authLabel(signals.auth.dmarc)}`;
   const kvRows = KEY_INFO_ROWS.flatMap(([k, label]) => {
     const v = keyInfo[k];
