@@ -1,95 +1,140 @@
-import { useCallback, useSyncExternalStore } from "react";
+import * as React from "react";
 
-export type ThemePreference = "system" | "light" | "dark";
+/**
+ * Glaze Theme Controller — class-driven light / dark switching.
+ *
+ * Every Glaze color is a CSS variable (`glaze.css`), so switching themes only means
+ * toggling `.dark` on <html>: no React re-render, no flash, SSR-safe.
+ *
+ * 1. Inline `THEME_INIT_SCRIPT` in <head> so the stored preference applies before first paint.
+ * 2. Call `useTheme()` (or drop in `<ThemeToggle />`) anywhere to read / change it.
+ */
+export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
-const STORAGE_KEY = "color-scheme";
-const THEME_EVENT = "glazethemechange";
+export const THEME_STORAGE_KEY = "color-scheme";
+
+const THEME_EVENT = "glaze-theme-change";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
-function readStoredPreference(): ThemePreference {
+/**
+ * Blocking inline script for <head>: applies the stored (or system) theme before paint.
+ * `<script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />`
+ */
+export const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');var d=t==='dark'||(t!=='light'&&matchMedia('${DARK_QUERY}').matches);var e=document.documentElement;e.classList.toggle('dark',d);e.style.colorScheme=d?'dark':'light'}catch(_){}})()`;
+
+function isPreference(value: unknown): value is ThemePreference {
+  return value === "light" || value === "dark" || value === "system";
+}
+
+let temporaryPreference: ThemePreference | undefined;
+
+export function getStoredTheme(): ThemePreference {
   if (typeof window === "undefined") return "system";
+  if (temporaryPreference) return temporaryPreference;
   try {
-    const v = window.localStorage.getItem(STORAGE_KEY);
-    return v === "light" || v === "dark" ? v : "system";
+    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return isPreference(stored) ? stored : "system";
   } catch {
     return "system";
   }
 }
 
-export function getSystemTheme(): ResolvedTheme {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return "light";
+export function resolveTheme(preference: ThemePreference): ResolvedTheme {
+  if (preference !== "system") return preference;
+  if (typeof window === "undefined" || !window.matchMedia) return "light";
   return window.matchMedia(DARK_QUERY).matches ? "dark" : "light";
 }
 
-function applyMeta(pref: ThemePreference) {
-  if (typeof document === "undefined") return;
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
-  if (meta) {
-    meta.content = pref === "system" ? "light dark" : pref;
+/**
+ * Toggle `.dark` on <html>. Transitions are suspended for one frame so hundreds of
+ * `transition-colors` controls flip together instead of cross-fading out of sync.
+ */
+export function applyTheme(preference: ThemePreference): ResolvedTheme {
+  const resolved = resolveTheme(preference);
+  if (typeof document === "undefined") return resolved;
+
+  const root = document.documentElement;
+  if (root.classList.contains("dark") === (resolved === "dark")) {
+    root.style.colorScheme = resolved;
+    return resolved;
   }
+
+  const freeze = document.createElement("style");
+  freeze.appendChild(document.createTextNode("*,*::before,*::after{transition:none!important}"));
+  document.head.appendChild(freeze);
+
+  root.classList.toggle("dark", resolved === "dark");
+  root.style.colorScheme = resolved;
+
+  // Force a style flush, then release transitions on the next frame.
+  void window.getComputedStyle(root).opacity;
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => freeze.remove());
+  });
+
+  return resolved;
 }
 
-export function setThemePreference(pref: ThemePreference): void {
+/** Persist the preference, apply it, and notify every `useTheme()` subscriber. */
+export function setTheme(preference: ThemePreference): void {
+  if (typeof window === "undefined") return;
+  temporaryPreference = undefined;
   try {
-    if (pref === "system") {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } else {
-      window.localStorage.setItem(STORAGE_KEY, pref);
-    }
-  } catch {}
-  applyMeta(pref);
+    if (preference === "system") window.localStorage.removeItem(THEME_STORAGE_KEY);
+    else window.localStorage.setItem(THEME_STORAGE_KEY, preference);
+  } catch {
+    temporaryPreference = preference;
+  }
+  applyTheme(preference);
   window.dispatchEvent(new Event(THEME_EVENT));
 }
 
-export function toggleTheme(): void {
-  const pref = readStoredPreference();
-  const sys = getSystemTheme();
-  const current: ResolvedTheme = pref === "system" ? sys : pref;
-  const target: ResolvedTheme = current === "dark" ? "light" : "dark";
-  setThemePreference(target === sys ? "system" : target);
-}
-
-function subscribeTheme(onChange: () => void): () => void {
-  const mql = window.matchMedia(DARK_QUERY);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === null || e.key === STORAGE_KEY) {
-      applyMeta(readStoredPreference());
-      onChange();
-    }
+function subscribe(onChange: () => void): () => void {
+  const media = window.matchMedia(DARK_QUERY);
+  const sync = () => {
+    applyTheme(getStoredTheme());
+    onChange();
   };
-  mql.addEventListener("change", onChange);
-  window.addEventListener("storage", onStorage);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === THEME_STORAGE_KEY) sync();
+  };
   window.addEventListener(THEME_EVENT, onChange);
+  window.addEventListener("storage", onStorage);
+  media.addEventListener("change", sync);
   return () => {
-    mql.removeEventListener("change", onChange);
-    window.removeEventListener("storage", onStorage);
     window.removeEventListener(THEME_EVENT, onChange);
+    window.removeEventListener("storage", onStorage);
+    media.removeEventListener("change", sync);
   };
 }
 
 function getSnapshot(): string {
-  const pref = readStoredPreference();
-  const sys = getSystemTheme();
-  return `${pref}:${sys}`;
+  const preference = getStoredTheme();
+  return `${preference}:${resolveTheme(preference)}`;
 }
 
-export function useTheme(): {
-  preference: ThemePreference;
-  system: ResolvedTheme;
-  resolved: ResolvedTheme;
-  setPreference: (pref: ThemePreference) => void;
-  toggle: () => void;
-} {
-  const snap = useSyncExternalStore(subscribeTheme, getSnapshot, () => "system:light");
-  const [prefRaw, sysRaw] = snap.split(":");
-  const preference: ThemePreference =
-    prefRaw === "light" || prefRaw === "dark" ? prefRaw : "system";
-  const system: ResolvedTheme = sysRaw === "dark" ? "dark" : "light";
-  const resolved: ResolvedTheme = preference === "system" ? system : preference;
+function getServerSnapshot(): string {
+  return "system:light";
+}
 
-  const setPreference = useCallback((next: ThemePreference) => setThemePreference(next), []);
-  const toggle = useCallback(() => toggleTheme(), []);
+export interface UseThemeResult {
+  /** Stored preference: `light`, `dark`, or `system` (follow the OS). */
+  theme: ThemePreference;
+  /** What is actually on screen right now. */
+  resolvedTheme: ResolvedTheme;
+  setTheme: (preference: ThemePreference) => void;
+  /** Flip between light and dark (leaves `system` behind). */
+  toggleTheme: () => void;
+}
 
-  return { preference, system, resolved, setPreference, toggle };
+export function useTheme(): UseThemeResult {
+  const snapshot = React.useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const [theme, resolvedTheme] = snapshot.split(":") as [ThemePreference, ResolvedTheme];
+
+  const toggleTheme = React.useCallback(() => {
+    setTheme(resolveTheme(getStoredTheme()) === "dark" ? "light" : "dark");
+  }, []);
+
+  return { theme, resolvedTheme, setTheme, toggleTheme };
 }

@@ -1,11 +1,11 @@
 import type { InboundMailboxView } from "@server/api/contract";
 import type { StatsResponse } from "@server/dashboard/contract";
 import { useTranslation } from "react-i18next";
-import { KpiStripCard, type KpiStripMetric } from "@/components/cards/kpi-strip-card";
 import { Tile } from "@/components/ui/tile";
 import { resolveLocale } from "@/i18n";
 import { formatNumber, formatPercent } from "@/lib/format";
 import { navigate, PAGE_PATH, serializeMailboxState } from "@/lib/url-state";
+import { KpiStripCard, type KpiStripMetric } from "./metrics";
 
 export function StatTiles({ stats }: { stats: StatsResponse | undefined }) {
   const { t, i18n } = useTranslation();
@@ -19,7 +19,7 @@ export function StatTiles({ stats }: { stats: StatsResponse | undefined }) {
       t("overview.kpi.quarantine"),
     ];
     return (
-      <Tile size="f" tone="white" padding="compact">
+      <Tile size="f" tone="white">
         <div className="grid grid-cols-2 gap-5 lg:grid-cols-4">
           {placeholders.map((label, i) => (
             <div key={label} className={i > 0 ? "lg:border-l lg:border-glaze-divider lg:pl-6" : ""}>

@@ -2,10 +2,10 @@ import { ArrowDown, ArrowUp, Plus, Trash } from "@phosphor-icons/react";
 import type { SenderRule } from "@server/policy/schema";
 import { cn } from "cn";
 import { useTranslation } from "react-i18next";
+import { Select, type SelectOption } from "@/components/controls";
 import { Button } from "@/components/ui/button";
 import { HueTag } from "@/components/ui/hue-tag";
 import { Input } from "@/components/ui/input";
-import { Select, type SelectOption } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { FieldErrors } from "@/features/policy/use-policy-draft";
 import { resolveLocale } from "@/i18n";
@@ -89,7 +89,7 @@ export function SenderRules({ rules, hits, errors, onChange }: SenderRulesProps)
 
                   <div className="w-[144px] shrink-0">
                     <Select
-                      ariaLabel={`${label} · ${t("rules.matchLabel")}`}
+                      aria-label={`${label} · ${t("rules.matchLabel")}`}
                       value={r.match}
                       options={matchOptions}
                       size="sm"
@@ -104,7 +104,7 @@ export function SenderRules({ rules, hits, errors, onChange }: SenderRulesProps)
                       value={r.value}
                       placeholder={placeholders[r.match]}
                       spellCheck={false}
-                      inputSize="sm"
+                      size="sm"
                       surface="white"
                       aria-invalid={err("value") ? true : undefined}
                       onChange={(e) => patch(i, { value: e.target.value })}
@@ -118,7 +118,7 @@ export function SenderRules({ rules, hits, errors, onChange }: SenderRulesProps)
 
                   <div className="flex w-[156px] shrink-0 flex-col gap-1 max-sm:w-full">
                     <Select
-                      ariaLabel={`${label} · ${t("rules.colAction")}`}
+                      aria-label={`${label} · ${t("rules.colAction")}`}
                       value={r.action}
                       options={actionOptions}
                       size="sm"
@@ -137,7 +137,7 @@ export function SenderRules({ rules, hits, errors, onChange }: SenderRulesProps)
                     value={r.note}
                     maxLength={100}
                     placeholder={t("rules.notePlaceholder")}
-                    inputSize="sm"
+                    size="sm"
                     surface="white"
                     onChange={(e) => patch(i, { note: e.target.value })}
                     className="max-w-[200px] flex-1 basis-[130px]"

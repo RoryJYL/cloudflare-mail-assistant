@@ -1,8 +1,7 @@
-import { FileText, PaperPlaneTilt, PencilSimpleLine } from "@phosphor-icons/react";
+import { FileText, PaperPlaneTilt } from "@phosphor-icons/react";
 import { type KeyboardEvent, useCallback, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useDrafts } from "@/api";
-import { Button } from "@/components/ui/button";
 import { CountBadge } from "@/components/ui/count-badge";
 import { Tile } from "@/components/ui/tile";
 import { useCompose } from "@/features/messages/compose-context";
@@ -40,9 +39,17 @@ export function SentPage() {
     }
   }
 
-  const openDetail = useCallback((messageId: string) => setState({ id: messageId }), [setState]);
+  const openDetail = useCallback(
+    (messageId: string) =>
+      setState(
+        { id: messageId },
+        { replace: Boolean(new URLSearchParams(window.location.search).get("id")) },
+      ),
+    [setState],
+  );
   const closeDetail = useCallback(() => {
-    if (new URLSearchParams(window.location.search).get("id")) setState({ id: "" });
+    if (new URLSearchParams(window.location.search).get("id"))
+      setState({ id: "" }, { replace: true });
   }, [setState]);
 
   const handleDeleted = useCallback(
@@ -60,7 +67,7 @@ export function SentPage() {
             role="tablist"
             aria-label={t("outbox.tabsAria")}
             onKeyDown={handleTabKeyDown}
-            className="flex items-center gap-5 overflow-x-auto"
+            className="flex flex-wrap items-center gap-4"
           >
             <button
               ref={sentTabRef}
@@ -88,15 +95,8 @@ export function SentPage() {
             >
               <FileText size={15} weight="duotone" aria-hidden="true" />
               <span>{t("outbox.tabDrafts")}</span>
-              {draftCount > 0 && <CountBadge count={draftCount} />}
+              {draftCount > 0 && <CountBadge hue="ink" count={draftCount} />}
             </button>
-          </div>
-
-          <div className="pb-2 sm:pb-1.5">
-            <Button type="button" variant="secondary" size="sm" onClick={() => openCompose({})}>
-              <PencilSimpleLine size={15} weight="bold" aria-hidden="true" />
-              {t("mailbox.composeBtn")}
-            </Button>
           </div>
         </div>
 

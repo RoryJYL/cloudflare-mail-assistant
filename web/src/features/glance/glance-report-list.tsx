@@ -323,7 +323,6 @@ export function GlanceReportList({
           id="glance-section-low"
           size="f"
           tone="white"
-          padding="compact"
           className="flex flex-col gap-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">

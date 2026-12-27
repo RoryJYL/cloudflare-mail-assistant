@@ -1,16 +1,23 @@
 import * as React from 'react'
-import { Warning } from '@phosphor-icons/react'
+import TriangleAlertIcon from 'kubai-icons-react/icons/triangle-alert'
+import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
-import { IconTile } from '@/components/ui/icon-tile'
-import { Tile } from '@/components/ui/tile'
-import { TILE_THEMES, type TileTone } from '@/lib/tokens'
+import { FeatureIcon } from '@/components/ui/feature-icon'
+import { Tile, type CardTileProps } from '@/components/ui/tile'
+import { HUE_PALETTES, TILE_THEMES, type Hue, type TileTone } from '@/lib/tokens'
 
-export interface AlertBannerCardProps {
+export interface AlertBannerCardProps extends CardTileProps {
+  /** Headline of the alert */
   title: string
-  description: string
+  /** Detail line under the headline */
+  description?: string
+  /** Text of the action button */
   actionLabel: string
+  /** Called when the action button is pressed */
   onAction?: () => void
+  /** Icon at the start of the card; a warning triangle when omitted */
   icon?: React.ReactNode
+  /** Card background, also used to color the icon */
   tone?: TileTone
 }
 
@@ -21,28 +28,33 @@ export function AlertBannerCard({
   onAction,
   icon,
   tone = 'coral',
+  size = 'w',
+  className,
+  ...props
 }: AlertBannerCardProps) {
   const theme = TILE_THEMES[tone]
+  const iconHue: Hue = tone in HUE_PALETTES ? (tone as Hue) : 'coral'
   return (
     <Tile
-      size="w"
+      size={size}
       tone={tone}
-      className="flex-row items-center gap-5 px-7 sm:gap-6"
-    >
-      <IconTile hue="coral-solid" size="xl" style={{ backgroundColor: theme.accent }}>
-        {icon ?? <Warning size={30} />}
-      </IconTile>
-      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <span className="font-glaze-display text-[20px] leading-7 font-extrabold sm:text-[22px]">
+      className={cn('flex-row flex-wrap items-center gap-5 px-7 sm:gap-6', className)}
+     data-slot="alert-banner-card" {...props}>
+      <FeatureIcon hue={iconHue} surface="solid" size="2xl">{icon ?? <TriangleAlertIcon />}</FeatureIcon>
+      <span className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5 wrap-anywhere">
+        <span className="font-glaze-display text-xl leading-7 font-semibold">
           {title}
         </span>
-        <span className="text-[14px] leading-5.5" style={{ color: theme.soft }}>
-          {description}
-        </span>
+        {description && (
+          <span className="text-sm leading-5.5" style={{ color: theme.soft }}>
+            {description}
+          </span>
+        )}
       </span>
       <Button
-        variant="primary"
+        variant="dark-on-coral"
         onClick={onAction}
+        style={{ backgroundColor: theme.ink, color: theme.dark ? theme.bg : theme.onInk }}
         className="shrink-0"
       >
         {actionLabel}

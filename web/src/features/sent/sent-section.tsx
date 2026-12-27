@@ -1,14 +1,16 @@
-import { Archive, MagnifyingGlass, PencilSimpleLine, Trash, X } from "@phosphor-icons/react";
+import { Archive, PencilSimpleLine, Trash } from "@phosphor-icons/react";
 import { type BatchOp, OUTBOUND_MAILBOX_VIEWS } from "@server/api/contract";
 import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useBatchMessages, useMailboxMessages, usePatchMessage } from "@/api";
+import { useBatchMessages, useMailboxMessages } from "@/api";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
+import { Dialog } from "@/components/dialogs";
+import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { useMailAction } from "@/features/messages/use-mail-action";
+import { useMailSelection } from "@/features/messages/use-mail-selection";
 import { PRESS_CLASS } from "@/lib/motion";
 import { hasActiveOutboxFilters, type OutboxFilters, type OutboxViewState } from "@/lib/url-state";
 import { SentTable } from "./sent-table";
@@ -41,7 +43,7 @@ export function SentSection({
     active,
   );
   const batch = useBatchMessages();
-  const patch = usePatchMessage();
+  const patch = useMailAction();
 
   const [composing, setComposing] = useState(false);
   const [q, setQ] = useState(filters.q);
@@ -57,31 +59,11 @@ export function SentSection({
   const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   const filtered = hasActiveOutboxFilters(filters);
 
-  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
-  const [confirmIds, setConfirmIds] = useState<string[] | null>(null);
-
-  const visibleIdSet = useMemo(() => new Set(items.map((m) => m.id)), [items]);
-  const visibleChecked = useMemo(
-    () => [...checkedIds].filter((id) => visibleIdSet.has(id)),
-    [checkedIds, visibleIdSet],
+  const { checkedIds, setCheckedIds, visibleChecked, toggleCheck, toggleAll } = useMailSelection(
+    items,
+    JSON.stringify([active, filters]),
   );
-
-  const toggleCheck = useCallback((id: string) => {
-    setCheckedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
-
-  const toggleAll = useCallback(() => {
-    setCheckedIds((prev) => {
-      const allVisible = items.length > 0 && items.every((m) => prev.has(m.id));
-      if (allVisible) return new Set();
-      return new Set(items.map((m) => m.id));
-    });
-  }, [items]);
+  const [confirmIds, setConfirmIds] = useState<string[] | null>(null);
 
   const handleToggleStar = useCallback(
     (id: string, nextStarred: boolean) => {
@@ -137,7 +119,7 @@ export function SentSection({
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <nav
           aria-label={t("outbox.viewsAria")}
-          className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
+          className="flex flex-wrap items-center gap-1.5 pb-0.5"
         >
           {OUTBOUND_MAILBOX_VIEWS.map((v) => {
             const isCurrent = filters.view === v;
@@ -148,7 +130,7 @@ export function SentSection({
                 aria-pressed={isCurrent}
                 onClick={() => onChange({ view: v })}
                 className={cn(
-                  "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent forced-colors:aria-[pressed=true]:outline-2",
+                  "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[13px] sm:px-3.5 font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent forced-colors:aria-[pressed=true]:outline-2",
                   PRESS_CLASS,
                   isCurrent
                     ? "bg-glaze-active-bg text-glaze-active-fg"
@@ -161,9 +143,9 @@ export function SentSection({
           })}
         </nav>
 
-        <search className="min-w-[220px] flex-1 basis-[260px] sm:max-w-[360px]">
+        <search className="min-w-0 flex-1 basis-[260px] sm:max-w-[360px]">
           <form method="get" action="/dashboard/sent" onSubmit={(e) => e.preventDefault()}>
-            <Input
+            <SearchInput
               aria-label={t("outbox.searchAria")}
               name="q"
               type="search"
@@ -175,31 +157,17 @@ export function SentSection({
               onCompositionStart={() => setComposing(true)}
               onCompositionEnd={() => setComposing(false)}
               onChange={(e) => setQ(e.target.value)}
-              leadingIcon={
-                <MagnifyingGlass size={16} weight="bold" className="text-glaze-subtle" />
-              }
-              trailingElement={
-                q ? (
-                  <button
-                    type="button"
-                    aria-label={t("messages.clearSearch")}
-                    onClick={() => {
-                      setQ("");
-                      onChange({ q: "" }, { replace: true });
-                    }}
-                    className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-glaze-subtle hover:bg-glaze-line hover:text-glaze-ink"
-                  >
-                    <X size={13} weight="bold" />
-                  </button>
-                ) : undefined
-              }
+              onClear={() => {
+                setQ("");
+                onChange({ q: "" }, { replace: true });
+              }}
             />
           </form>
         </search>
       </div>
 
       {visibleChecked.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-inner bg-glaze-active-bg px-4 py-2.5">
+        <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-inner bg-glaze-active-bg px-4 py-2.5">
           <span className="text-[13px] font-semibold text-glaze-active-fg">
             {t("messages.selectedCount", { count: visibleChecked.length })}
           </span>

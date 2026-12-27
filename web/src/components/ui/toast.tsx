@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import * as React from 'react'
+import { useDirection } from '@base-ui/react/direction-provider'
 import { Toast as BaseToast } from '@base-ui/react/toast'
 import type {
   ToastManager,
@@ -9,17 +10,18 @@ import type {
   ToastObject,
 } from '@base-ui/react/toast'
 import {
-  CheckCircle,
-  CircleNotch,
-  Info,
-  Warning,
-  WarningCircle,
-  X,
+  CheckCircleIcon,
+  CircleNotchIcon,
+  InfoIcon,
+  WarningIcon,
+  WarningCircleIcon,
+  XIcon,
 } from '@phosphor-icons/react'
 import { cn } from 'cn'
 import { SEMANTIC_TOKENS, type Status } from '@/lib/tokens'
 import { PRESS_CLASS } from '@/lib/motion'
 
+/** The 6 docking positions of the toast viewport on screen (follows Base UI's "Custom position" pattern, CSS driven by `data-position`). */
 export type ToastPosition =
   | 'top-left'
   | 'top-center'
@@ -30,15 +32,21 @@ export type ToastPosition =
 
 export type ToastSwipeDirection = 'up' | 'down' | 'left' | 'right'
 
+/** Side of the anchored toast relative to its anchor element */
 export type ToastAnchorSide = 'top' | 'bottom' | 'left' | 'right'
 
+/** Alignment of the anchored toast relative to its anchor element */
 export type ToastAnchorAlign = 'start' | 'center' | 'end'
 
+/** 5 semantic statuses + `loading` (shows a spinner and pauses the auto-close timer). */
 export type ToastStatus = Status | 'loading'
 
 export interface ToastData {
   status?: ToastStatus
+  /** Whether clicking the action button closes the toast, `true` by default */
   closeOnAction?: boolean
+  /** Goes on this toast's root element */
+  className?: string
 }
 
 export const TOAST_POSITIONS: ToastPosition[] = [
@@ -114,12 +122,30 @@ function useIsViewportOwner(manager?: ToastManager<any>) {
 }
 
 export interface ToastProviderProps {
+  /** App content that can show toasts */
   children?: React.ReactNode
+  /**
+   * Docking position of the toast viewport; also sets the enter direction, stacking direction and default swipe-to-close direction.
+   * @default 'bottom-right'
+   */
   position?: ToastPosition
+  /**
+   * Max number of visible toasts; older ones beyond that get `data-limited` and fade out.
+   * @default 4
+   */
   limit?: number
+  /**
+   * Default auto-close duration (ms); `0` disables auto-close.
+   * @default 4200
+   */
   timeout?: number
+  /** Custom swipe-to-close directions; derived from `position` by default (e.g. `top-right` → `['up', 'right']`). */
   swipeDirection?: ToastSwipeDirection | ToastSwipeDirection[]
-  toastManager?: Toaster | ToastManager
+  /** Global toaster created by `createToaster()`, for triggering toasts outside components */
+  toastManager?: GlobalToaster
+  /** Accessible name of the close button */
+  closeLabel?: string
+  /** Goes on the toast viewport */
   className?: string
 }
 
@@ -130,10 +156,11 @@ export function ToastProvider({
   timeout = 4200,
   swipeDirection,
   toastManager,
+  closeLabel,
   className,
 }: ToastProviderProps) {
-  const manager =
-    typeof toastManager === 'function' ? toastManager.manager : toastManager
+  const { t } = useTranslation()
+  const manager = toastManager?.manager
   const isViewportOwner = useIsViewportOwner(manager)
   const sharedToaster = React.useMemo(
     () => (manager ? buildToaster(manager) : null),
@@ -156,6 +183,7 @@ export function ToastProvider({
         <ToastViewport
           position={position}
           swipeDirection={swipeDirection ?? DEFAULT_SWIPE[position]}
+          closeLabel={closeLabel ?? t('common.close')}
           className={className}
         />
       )}
@@ -165,13 +193,28 @@ export function ToastProvider({
 }
 
 export interface AnchoredToastProviderProps {
+  /** Content that shows toasts through this provider */
   children?: React.ReactNode
+  /**
+   * Max number of visible anchored toasts.
+   * @default 3
+   */
   limit?: number
+  /**
+   * Default auto-close duration of anchored toasts (ms); `0` disables auto-close.
+   * @default 2600
+   */
   timeout?: number
-  toastManager?: Toaster | ToastManager
+  /** Standalone anchored toaster created by `createToaster()` */
+  toastManager?: GlobalToaster
+  /** Goes on the anchored toast viewport */
   className?: string
 }
 
+/**
+ * Standalone anchored toast provider (follows Base UI Anchored Toasts, built on `Toast.Positioner`).
+ * `<ToastProvider>` already includes a default instance, so usually just use `useAnchoredToast()`; mount this separately for a custom timeout, limit or global instance.
+ */
 export function AnchoredToastProvider({
   children,
   limit = 3,
@@ -180,15 +223,10 @@ export function AnchoredToastProvider({
   className,
 }: AnchoredToastProviderProps) {
   const fallbackToaster = React.useMemo(() => createToaster(), [])
-  const resolvedToaster =
-    typeof toastManager === 'function' ? toastManager : fallbackToaster
-  const manager =
-    typeof toastManager === 'function'
-      ? toastManager.manager
-      : (toastManager ?? fallbackToaster.manager)
+  const resolvedToaster = toastManager ?? fallbackToaster
 
   return (
-    <BaseToast.Provider limit={limit} timeout={timeout} toastManager={manager}>
+    <BaseToast.Provider limit={limit} timeout={timeout} toastManager={resolvedToaster.manager}>
       {children ? (
         <AnchoredToastContext.Provider value={resolvedToaster}>
           {children}
@@ -210,20 +248,22 @@ function resolveBump(toast: ToastObject<ToastData>, status: ToastStatus): 'a' | 
 }
 
 const STATUS_ICON = {
-  normal: CheckCircle,
-  warning: Warning,
-  error: WarningCircle,
-  info: Info,
-  disabled: Info,
+  normal: CheckCircleIcon,
+  warning: WarningIcon,
+  error: WarningCircleIcon,
+  info: InfoIcon,
+  disabled: InfoIcon,
 } as const
 
 function ToastViewport({
   position,
   swipeDirection,
+  closeLabel,
   className,
 }: {
   position: ToastPosition
   swipeDirection: ToastSwipeDirection | ToastSwipeDirection[]
+  closeLabel: string
   className?: string
 }) {
   const { t } = useTranslation()
@@ -241,9 +281,11 @@ function ToastViewport({
   }, [frontKey])
 
   return (
-    <BaseToast.Portal>
+    <BaseToast.Portal dir={useDirection()}>
       <BaseToast.Viewport
-        aria-label={t("header.notifications")}
+        data-slot="toast-viewport"
+        role={toasts.length ? 'region' : 'group'}
+        aria-label={t('header.notifications')}
         data-position={position}
         style={{ zIndex: layer }}
         className={cn('glaze-toast-viewport', className)}
@@ -251,30 +293,33 @@ function ToastViewport({
         {toasts.map((toast) => {
           const status = resolveStatus(toast)
           const token = SEMANTIC_TOKENS[status === 'loading' ? 'info' : status]
-          const Icon = status === 'loading' ? CircleNotch : STATUS_ICON[status]
+          const Icon = status === 'loading' ? CircleNotchIcon : STATUS_ICON[status]
           const bump = resolveBump(toast, status)
           const { onClick: onActionClick, ...actionProps } = toast.actionProps ?? {}
-          const multiline = Boolean(toast.description || toast.actionProps)
+          const hasDetails = Boolean(toast.description || toast.actionProps)
 
           return (
             <BaseToast.Root
               key={toast.id}
               toast={toast}
               swipeDirection={swipeDirection}
+              data-slot="toast"
               data-status={status}
               data-bump={bump}
-              className="glaze-toast-root"
+              className={cn('glaze-toast-root', toast.data?.className)}
             >
               <BaseToast.Content
+                data-slot="toast-content"
                 className={cn(
                   'glaze-toast-content flex gap-3',
-                  multiline ? 'items-start' : 'items-center',
+                  hasDetails ? 'items-start' : 'items-center',
                 )}
               >
                 <span
+                  data-slot="toast-icon"
                   className={cn(
                     'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
-                    multiline && 'mt-0.5',
+                    hasDetails && 'mt-0.5',
                   )}
                   style={{ backgroundColor: token.pillBg, color: token.ink }}
                 >
@@ -286,37 +331,48 @@ function ToastViewport({
                 </span>
                 <div className="min-w-0 flex-1">
                   {toast.title && (
-                    <BaseToast.Title className="text-[14px] font-bold text-glaze-ink">
+                    <BaseToast.Title
+                      data-slot="toast-title"
+                      className="text-sm font-semibold leading-snug text-glaze-n900"
+                    >
                       {toast.title}
                     </BaseToast.Title>
                   )}
                   {toast.description && (
-                    <BaseToast.Description className="mt-0.5 text-[12px] leading-relaxed text-glaze-muted">
+                    <BaseToast.Description
+                      data-slot="toast-description"
+                      className={cn(
+                        'text-xs leading-relaxed text-glaze-n600',
+                        toast.title && 'mt-0.5',
+                      )}
+                    >
                       {toast.description}
                     </BaseToast.Description>
                   )}
                   {toast.actionProps && (
                     <BaseToast.Action
+                      data-slot="toast-action"
                       {...actionProps}
                       onClick={(event) => {
                         onActionClick?.(event)
                         if (toast.data?.closeOnAction !== false) close(toast.id)
                       }}
                       className={cn(
-                        'mt-2 inline-flex cursor-pointer items-center rounded-full bg-glaze-pill px-3 py-1 text-[12px] font-semibold text-glaze-ink hover:bg-glaze-line',
+                        'mt-2 inline-flex cursor-pointer items-center rounded-full bg-glaze-n50 px-3 py-1 text-xs font-medium text-glaze-n900 hover:bg-glaze-n100',
                         PRESS_CLASS,
                       )}
                     />
                   )}
                 </div>
                 <BaseToast.Close
-                  aria-label={t('common.close')}
+                  data-slot="toast-close"
+                  aria-label={closeLabel}
                   className={cn(
-                    'inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-glaze-subtle hover:bg-glaze-pill hover:text-glaze-ink',
+                    'glaze-hit-area inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-glaze-n500 hover:bg-glaze-n50 hover:text-glaze-n900',
                     PRESS_CLASS,
                   )}
                 >
-                  <X size={14} weight="bold" />
+                  <XIcon size={14} weight="bold" />
                 </BaseToast.Close>
               </BaseToast.Content>
             </BaseToast.Root>
@@ -332,12 +388,17 @@ function AnchoredToastViewport({ className }: { className?: string }) {
   const { toasts, close } = BaseToast.useToastManager<ToastData>()
 
   return (
-    <BaseToast.Portal>
-      <BaseToast.Viewport aria-label={t('header.feedback')} className={cn('glaze-toast-anchored-viewport', className)}>
+    <BaseToast.Portal dir={useDirection()}>
+      <BaseToast.Viewport
+        data-slot="toast-viewport"
+        role="group"
+        aria-label={t('header.feedback')}
+        className={cn('glaze-toast-anchored-viewport', className)}
+      >
         {toasts.map((toast) => {
           const status = resolveStatus(toast)
           const token = SEMANTIC_TOKENS[status === 'loading' ? 'info' : status]
-          const Icon = status === 'loading' ? CircleNotch : STATUS_ICON[status]
+          const Icon = status === 'loading' ? CircleNotchIcon : STATUS_ICON[status]
           const bump = resolveBump(toast, status)
           const { onClick: onActionClick, ...actionProps } = toast.actionProps ?? {}
           const sideOffset = toast.positionerProps?.sideOffset ?? 8
@@ -351,12 +412,14 @@ function AnchoredToastViewport({ className }: { className?: string }) {
             >
               <BaseToast.Root
                 toast={toast}
+                data-slot="toast"
                 data-status={status}
                 data-bump={bump}
-                className="glaze-toast-anchored-root"
+                className={cn('glaze-toast-anchored-root', toast.data?.className)}
               >
-                <BaseToast.Content className="glaze-toast-content flex items-center gap-2.5">
+                <BaseToast.Content data-slot="toast-content" className="glaze-toast-content flex items-center gap-2.5">
                   <span
+                    data-slot="toast-icon"
                     className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
                     style={{ backgroundColor: token.pillBg, color: token.ink }}
                   >
@@ -368,25 +431,26 @@ function AnchoredToastViewport({ className }: { className?: string }) {
                   </span>
                   <div className="min-w-0 flex-1">
                     {toast.title && (
-                      <BaseToast.Title className="text-[13px] font-bold leading-snug text-glaze-ink">
+                      <BaseToast.Title data-slot="toast-title" className="text-sm font-semibold leading-snug text-glaze-n900">
                         {toast.title}
                       </BaseToast.Title>
                     )}
                     {toast.description && (
-                      <BaseToast.Description className="mt-0.5 text-[11.5px] leading-snug text-glaze-muted">
+                      <BaseToast.Description data-slot="toast-description" className="mt-0.5 text-xs leading-snug text-glaze-n600">
                         {toast.description}
                       </BaseToast.Description>
                     )}
                   </div>
                   {toast.actionProps && (
                     <BaseToast.Action
+                      data-slot="toast-action"
                       {...actionProps}
                       onClick={(event) => {
                         onActionClick?.(event)
                         if (toast.data?.closeOnAction !== false) close(toast.id)
                       }}
                       className={cn(
-                        'inline-flex shrink-0 cursor-pointer items-center rounded-full bg-glaze-pill px-2.5 py-1 text-[11.5px] font-semibold text-glaze-ink hover:bg-glaze-line',
+                        'inline-flex shrink-0 cursor-pointer items-center rounded-full bg-glaze-n50 px-2.5 py-1 text-xs font-medium text-glaze-n900 hover:bg-glaze-n100',
                         PRESS_CLASS,
                       )}
                     />
@@ -402,24 +466,52 @@ function AnchoredToastViewport({ className }: { className?: string }) {
 }
 
 export interface NotifyOptions {
+  /** Toast title */
   title: React.ReactNode
+  /** Goes on this toast's root element */
+  className?: string
+  /** Toast description; any ReactNode */
   description?: React.ReactNode
+  /**
+   * Semantic status; `loading` shows a spinner and pauses auto-close until it is `update`d to another status.
+   * @default 'info'
+   */
   status?: ToastStatus
+  /** Custom ID: an existing ID updates that toast in place, resets its timer and plays a scale nudge (dedupe / upsert). */
   id?: string
+  /** Auto-close duration of this toast (ms); `0` keeps it until closed manually; inherits `ToastProvider.timeout` by default. */
   timeout?: number
+  /**
+   * Screen reader priority: `low` announces politely (polite), `high` interrupts immediately (assertive).
+   * @default 'low'
+   */
   priority?: 'low' | 'high'
+  /** Action button label (e.g. "Undo") */
   actionLabel?: React.ReactNode
+  /** Called when the action button is clicked */
   onAction?: () => void
+  /**
+   * Whether clicking the action button closes this toast.
+   * @default true
+   */
   closeOnAction?: boolean
+  /** Fired when the toast starts closing (auto timeout, manual close and swipe-to-close all fire it) */
   onClose?: () => void
+  /** Fired after the exit animation ends and the toast is removed from the list */
   onRemove?: () => void
+  /** Target DOM element of an anchored toast (used with `useAnchoredToast()`, maps to `positionerProps.anchor`) */
   anchor?: Element | null
+  /** Side of the anchored toast relative to the anchor (default `'top'`) */
   side?: ToastAnchorSide
+  /** Alignment of the anchored toast relative to the anchor (default `'center'`) */
   align?: ToastAnchorAlign
+  /** Pixel gap between the anchored toast and the anchor (default `8`) */
   sideOffset?: number
+  /** Full positioning props passed through to Base UI `Toast.Positioner` */
   positionerProps?: ToastManagerPositionerProps
 }
 
+/** Fields that `toast.update(id, options)` can partially update */
 export type ToastUpdateOptions = Partial<Omit<NotifyOptions, 'id'>>
 
 type ToastPromiseStage<Arg> =
@@ -428,18 +520,28 @@ type ToastPromiseStage<Arg> =
   | ((value: Arg) => string | ToastUpdateOptions)
 
 export interface ToastPromiseOptions<Value> {
+  /** Content shown while the promise is pending (uses the `loading` status) */
   loading: string | ToastUpdateOptions
+  /** Content shown after the promise resolves (`normal` status by default); pass a function to read the result */
   success: ToastPromiseStage<Value>
+  /** Content shown after the promise rejects (`error` status by default); pass a function to read the error */
   error: ToastPromiseStage<unknown>
 }
 
 export interface Toaster {
+  /** Adds a toast and returns its ID */
   (options: NotifyOptions): string
-  notify: (options: NotifyOptions) => string
+  /** Partially updates a toast (title, description, status, timer, etc.) */
   update: (id: string, options: ToastUpdateOptions) => void
+  /** Closes the given toast; closes all when no ID is passed */
   close: (id?: string) => void
+  /** Binds a promise: shows loading while pending, then switches to a success / failure toast */
   promise: <Value>(promise: Promise<Value>, options: ToastPromiseOptions<Value>) => Promise<Value>
-  manager?: ToastManager<ToastData>
+}
+
+/** Return value of `createToaster()`; pass it to `toastManager` of `ToastProvider` / `AnchoredToastProvider` */
+export interface GlobalToaster extends Toaster {
+  manager: ToastManager<ToastData>
 }
 
 function toManagerOptions(
@@ -454,10 +556,11 @@ function toManagerOptions(
   if (opts.onClose) out.onClose = opts.onClose
   if (opts.onRemove) out.onRemove = opts.onRemove
   if (opts.status !== undefined) out.type = opts.status
-  if (opts.status !== undefined || opts.closeOnAction !== undefined) {
+  if (opts.status !== undefined || opts.closeOnAction !== undefined || opts.className !== undefined) {
     out.data = {
       status: opts.status ?? prev?.status,
       closeOnAction: opts.closeOnAction ?? prev?.closeOnAction,
+      className: opts.className ?? prev?.className,
     }
   }
   if ('actionLabel' in opts || 'onAction' in opts) {
@@ -501,7 +604,6 @@ function buildToaster(manager: ManagerLike): Toaster {
     } as ToastManagerAddOptions<ToastData>)
 
   return Object.assign(notify, {
-    notify,
     update: (id: string, opts: ToastUpdateOptions) =>
       manager.update(id, (prev) => toManagerOptions(opts, prev.data)),
     close: (id?: string) => manager.close(id),
@@ -514,11 +616,16 @@ function buildToaster(manager: ManagerLike): Toaster {
   })
 }
 
-export function createToaster(): Toaster & { manager: ToastManager<ToastData> } {
+/**
+ * Global toaster for triggering toasts outside React components (request interceptors, stores, utilities, etc.).
+ * Pass it to `<ToastProvider toastManager={toaster}>` or `<AnchoredToastProvider toastManager={toaster}>`.
+ */
+export function createToaster(): GlobalToaster {
   const manager = BaseToast.createToastManager<ToastData>()
   return Object.assign(buildToaster(manager), { manager })
 }
 
+/** Reads the nearest `ToastProvider` and returns the toaster: call it directly to show a toast; also has `update` / `close` / `promise`. */
 export function useToast(): Toaster {
   const sharedToaster = React.useContext(ToasterContext)
   const { add, close, update, promise } = BaseToast.useToastManager<ToastData>()
@@ -529,6 +636,10 @@ export function useToast(): Toaster {
   return sharedToaster ?? localToaster
 }
 
+/**
+ * Reads the nearest `AnchoredToastProvider` (already built into `<ToastProvider>`),
+ * for showing brief toasts next to an anchor element such as a button or input (Base UI Anchored Toasts).
+ */
 export function useAnchoredToast(): Toaster {
   const anchored = React.useContext(AnchoredToastContext)
   if (!anchored) {

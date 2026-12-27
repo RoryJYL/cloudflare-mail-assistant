@@ -4,8 +4,8 @@ import { API_SCOPES, type ApiScope } from "@server/domain/types";
 import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApiTokens, useCreateApiToken, useRevokeApiToken } from "@/api";
+import { Checkbox } from "@/components/controls";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { HueTag } from "@/components/ui/hue-tag";
 import { Input } from "@/components/ui/input";
@@ -134,7 +134,13 @@ export function ApiTokensCard() {
   const items = listQuery.data?.items ?? [];
 
   return (
-    <Tile size="f" tone="white" aria-labelledby="h-api-tokens" className="gap-5">
+    <Tile
+      render={<section />}
+      size="f"
+      tone="white"
+      aria-labelledby="h-api-tokens"
+      className="gap-5"
+    >
       <header className="flex flex-col gap-0.5">
         <h2
           id="h-api-tokens"

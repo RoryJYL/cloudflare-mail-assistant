@@ -42,7 +42,7 @@ function onNav(e: MouseEvent<HTMLElement>, to: string, after?: () => void) {
 
 export function NavList({ current }: { current: Page }) {
   const { t } = useTranslation();
-  const { setOpenMobile } = useSidebar();
+  const { setOpenMobile, isMobile, state } = useSidebar();
   const counts = useMailboxCounts();
   const glance = useGlance();
   const drafts = useDrafts();
@@ -62,17 +62,32 @@ export function NavList({ current }: { current: Page }) {
             : page === "sent"
               ? outboxBadge
               : 0;
+      const badgeLabel =
+        badgeCount > 0
+          ? t(
+              page === "sent"
+                ? "nav.draftCount"
+                : page === "glance"
+                  ? "nav.todoCount"
+                  : "nav.focusCount",
+              { count: badgeCount },
+            )
+          : "";
       return (
         <SidebarMenuItem key={page}>
           <SidebarMenuButton
-            href={PAGE_PATH[page]}
-            isActive={active}
+            render={<a href={PAGE_PATH[page]} />}
+            tooltip={badgeLabel ? `${label} · ${badgeLabel}` : label}
+            aria-label={!isMobile && state === "collapsed" ? label : undefined}
+            aria-description={badgeLabel || undefined}
+            title={badgeLabel || undefined}
+            active={active}
             size="lg"
-            icon={<Icon size={18} weight={active ? "fill" : "duotone"} />}
-            trailing={badgeCount > 0 ? <CountBadge count={badgeCount} /> : undefined}
             onClick={(e) => onNav(e, PAGE_PATH[page], () => setOpenMobile(false))}
           >
-            {label}
+            <Icon size={18} weight={active ? "fill" : "duotone"} />
+            <span className="flex-1">{label}</span>
+            {badgeCount > 0 && <CountBadge hue="ink" count={badgeCount} />}
           </SidebarMenuButton>
         </SidebarMenuItem>
       );

@@ -5,7 +5,7 @@ import { useTheme } from "@/lib/theme";
 
 export function Brand({ collapsed = false }: { collapsed?: boolean }) {
   const { t } = useTranslation();
-  const { resolved } = useTheme();
+  const { resolvedTheme: resolved } = useTheme();
   const iconSrc = resolved === "dark" ? appIconDark : appIconLight;
 
   return (

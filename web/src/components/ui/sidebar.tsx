@@ -1,13 +1,46 @@
-import { useTranslation } from 'react-i18next'
 import * as React from 'react'
+import { useDirection } from '@base-ui/react/direction-provider'
 import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible'
 import { Drawer as BaseDrawer } from '@base-ui/react/drawer'
-import { CaretDown, CaretRight, List, SidebarSimple, X } from '@phosphor-icons/react'
+import { mergeProps } from '@base-ui/react/merge-props'
+import { useRender } from '@base-ui/react/use-render'
+import { CaretDownIcon, ListIcon, SidebarSimpleIcon } from '@phosphor-icons/react'
 import { cn } from 'cn'
 import { Button, type ButtonProps } from '@/components/ui/button'
-import { Popover } from '@/components/ui/popover'
-import { Tooltip } from '@/components/ui/tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  createChangeEventDetails,
+  createPressEventDetails,
+  useControllableState,
+  type ChangeEventDetails,
+} from '@/lib/controllable'
 import { PRESS_CLASS } from '@/lib/motion'
+
+/** `trigger-press` from SidebarTrigger and SidebarRail, `keyboard` from the shortcut, `none` from code */
+export type SidebarOpenChangeEventDetails =
+  | ChangeEventDetails<'trigger-press' | 'keyboard' | 'none'>
+  | BaseDrawer.Root.ChangeEventDetails
+
+export interface SidebarProviderProps extends React.ComponentProps<'div'> {
+  /** Initial expanded state when uncontrolled */
+  defaultOpen?: boolean
+  /** Whether it is expanded on desktop */
+  open?: boolean
+  /** Called when the desktop sidebar is about to expand or collapse */
+  onOpenChange?: (open: boolean, eventDetails: SidebarOpenChangeEventDetails) => void
+  /** Whether the mobile drawer is open */
+  openMobile?: boolean
+  /** Called when the mobile drawer is about to open or close */
+  onOpenMobileChange?: (open: boolean, eventDetails: SidebarOpenChangeEventDetails) => void
+  /** Appearance, shared by Sidebar and SidebarInset */
+  variant?: SidebarVariant
+  /** Shortcut letter paired with ⌘ or Ctrl. Disabled when false or when contained is enabled */
+  shortcut?: string | false
+  /** Placed in a bounded container (e.g. a docs preview) instead of filling the viewport */
+  contained?: boolean
+}
 
 export type SidebarState = 'expanded' | 'collapsed'
 export type SidebarVariant = 'floating' | 'sidebar' | 'inset'
@@ -16,19 +49,30 @@ export type SidebarSide = 'left' | 'right'
 
 const MOBILE_MEDIA_QUERY = '(max-width: 1023px)'
 
+type SetSidebarOpen = (
+  open: boolean | ((prev: boolean) => boolean),
+  eventDetails?: SidebarOpenChangeEventDetails,
+) => void
+
 export interface SidebarContextValue {
+  /** Expands or collapses on desktop */
   state: SidebarState
   open: boolean
-  setOpen: (open: boolean | ((prev: boolean) => boolean)) => void
+  setOpen: SetSidebarOpen
   openMobile: boolean
-  setOpenMobile: (open: boolean | ((prev: boolean) => boolean)) => void
+  setOpenMobile: SetSidebarOpen
+  /** Viewport narrower than 1024px */
   isMobile: boolean
   contained: boolean
   variant: SidebarVariant
-  toggleSidebar: () => void
+  /** Toggles expansion on desktop, the drawer on mobile. Works as an `onClick` handler */
+  toggleSidebar: (event?: Event | React.SyntheticEvent) => void
 }
 
 const SidebarContext = React.createContext<SidebarContextValue | null>(null)
+
+/** true inside the submenu that pops out when the sidebar is collapsed; menu buttons inside use the expanded style. */
+const SidebarFlyoutContext = React.createContext(false)
 
 export function useSidebar(): SidebarContextValue {
   const ctx = React.useContext(SidebarContext)
@@ -38,173 +82,147 @@ export function useSidebar(): SidebarContextValue {
   return ctx
 }
 
-export interface SidebarProviderProps extends React.HTMLAttributes<HTMLDivElement> {
-  defaultOpen?: boolean
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-  openMobile?: boolean
-  onOpenMobileChange?: (open: boolean) => void
-  variant?: SidebarVariant
-  shortcut?: string | false
-  sidebarWidth?: string
-  sidebarWidthIcon?: string
-  sidebarWidthMobile?: string
-  contained?: boolean
+/** Whether the current position renders as an icon rail (collapsed on desktop and not inside a popout submenu). */
+function useIconRail() {
+  const { state, isMobile } = useSidebar()
+  const inFlyout = React.useContext(SidebarFlyoutContext)
+  return !inFlyout && !isMobile && state === 'collapsed'
 }
 
-export const SidebarProvider = React.forwardRef<HTMLDivElement, SidebarProviderProps>(
-  function SidebarProvider(
-    {
-      defaultOpen = true,
-      open: openProp,
-      onOpenChange: setOpenProp,
-      openMobile: openMobileProp,
-      onOpenMobileChange: setOpenMobileProp,
-      variant = 'floating',
-      shortcut = 'b',
-      sidebarWidth = '280px',
-      sidebarWidthIcon = '76px',
-      sidebarWidthMobile = '300px',
-      contained = false,
-      className,
-      style,
-      children,
-      ...props
+// ============================================================================
+// SidebarProvider
+// ============================================================================
+
+/**
+ * Sidebar state and outer layout. Change widths with CSS variables: `--sidebar-width` (default 280px),
+ * `--sidebar-width-icon` (76px), `--sidebar-width-mobile` (300px),
+ * e.g. `className="[--sidebar-width:240px]"`.
+ */
+export function SidebarProvider({
+  defaultOpen = true,
+  open: openProp,
+  onOpenChange,
+  openMobile: openMobileProp,
+  onOpenMobileChange,
+  variant = 'floating',
+  shortcut = 'b',
+  contained = false,
+  className,
+  children,
+  ...props
+}: SidebarProviderProps) {
+  const [isMobile, setIsMobile] = React.useState(false)
+  const [open, changeOpen] = useControllableState(openProp, defaultOpen, onOpenChange)
+  const [openMobile, changeOpenMobile] = useControllableState(openMobileProp, false, onOpenMobileChange)
+
+  React.useEffect(() => {
+    if (contained || typeof window === 'undefined') return
+    const mql = window.matchMedia(MOBILE_MEDIA_QUERY)
+    const update = () => setIsMobile(mql.matches)
+    update()
+    mql.addEventListener('change', update)
+    return () => mql.removeEventListener('change', update)
+  }, [contained])
+
+  const setOpen = React.useCallback<SetSidebarOpen>(
+    (next, eventDetails = createChangeEventDetails('none')) => {
+      changeOpen(typeof next === 'function' ? next(open) : next, eventDetails)
     },
-    ref,
-  ) {
-    const [isMobile, setIsMobile] = React.useState(false)
-    const [internalOpen, setInternalOpen] = React.useState(defaultOpen)
-    const [internalOpenMobile, setInternalOpenMobile] = React.useState(false)
+    [open, changeOpen],
+  )
 
-    React.useEffect(() => {
-      if (contained || typeof window === 'undefined') return
-      const mql = window.matchMedia(MOBILE_MEDIA_QUERY)
-      const update = () => setIsMobile(mql.matches)
-      update()
-      mql.addEventListener('change', update)
-      return () => mql.removeEventListener('change', update)
-    }, [contained])
+  const setOpenMobile = React.useCallback<SetSidebarOpen>(
+    (next, eventDetails = createChangeEventDetails('none')) => {
+      changeOpenMobile(typeof next === 'function' ? next(openMobile) : next, eventDetails)
+    },
+    [openMobile, changeOpenMobile],
+  )
 
-    const open = openProp ?? internalOpen
-    const setOpen = React.useCallback(
-      (value: boolean | ((prev: boolean) => boolean)) => {
-        const next = typeof value === 'function' ? value(open) : value
-        if (setOpenProp) {
-          setOpenProp(next)
-        } else {
-          setInternalOpen(next)
-        }
-      },
-      [open, setOpenProp],
-    )
+  const toggleSidebar = React.useCallback<SidebarContextValue['toggleSidebar']>(
+    (event) => {
+      const set = isMobile ? setOpenMobile : setOpen
+      set((prev) => !prev, createPressEventDetails(event))
+    },
+    [isMobile, setOpen, setOpenMobile],
+  )
 
-    const openMobile = openMobileProp ?? internalOpenMobile
-    const setOpenMobile = React.useCallback(
-      (value: boolean | ((prev: boolean) => boolean)) => {
-        const next = typeof value === 'function' ? value(openMobile) : value
-        if (setOpenMobileProp) {
-          setOpenMobileProp(next)
-        } else {
-          setInternalOpenMobile(next)
-        }
-      },
-      [openMobile, setOpenMobileProp],
-    )
-
-    const toggleSidebar = React.useCallback(() => {
-      if (isMobile) {
-        setOpenMobile((prev) => !prev)
-      } else {
-        setOpen((prev) => !prev)
+  // ⌘B / Ctrl+B; off when contained so multiple examples on one page don't trigger each other
+  React.useEffect(() => {
+    if (contained || !shortcut) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey ||
+        (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="alertdialog"]'))) return
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === shortcut.toLowerCase()) {
+        e.preventDefault()
+        toggleSidebar(e)
       }
-    }, [isMobile, setOpen, setOpenMobile])
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [contained, shortcut, toggleSidebar])
 
-    React.useEffect(() => {
-      if (contained || !shortcut) return
-      const onKeyDown = (e: KeyboardEvent) => {
-        if (e.repeat || e.defaultPrevented || e.isComposing || e.altKey || e.shiftKey ||
-          (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="alertdialog"]'))) return
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === shortcut.toLowerCase()) {
-          e.preventDefault()
-          toggleSidebar()
-        }
-      }
-      window.addEventListener('keydown', onKeyDown)
-      return () => window.removeEventListener('keydown', onKeyDown)
-    }, [contained, shortcut, toggleSidebar])
+  const state: SidebarState = open ? 'expanded' : 'collapsed'
 
-    const state: SidebarState = open ? 'expanded' : 'collapsed'
+  const contextValue = React.useMemo<SidebarContextValue>(
+    () => ({
+      state,
+      open,
+      setOpen,
+      openMobile,
+      setOpenMobile,
+      isMobile,
+      contained,
+      variant,
+      toggleSidebar,
+    }),
+    [state, open, setOpen, openMobile, setOpenMobile, isMobile, contained, variant, toggleSidebar],
+  )
 
-    const contextValue = React.useMemo<SidebarContextValue>(
-      () => ({
-        state,
-        open,
-        setOpen,
-        openMobile,
-        setOpenMobile,
-        isMobile,
-        contained,
-        variant,
-        toggleSidebar,
-      }),
-      [state, open, setOpen, openMobile, setOpenMobile, isMobile, contained, variant, toggleSidebar],
-    )
-
-    return (
-      <SidebarContext.Provider value={contextValue}>
-        <div
-          ref={ref}
-          data-sidebar-wrapper=""
-          data-variant={variant}
-          data-state={state}
-          style={
-            {
-              '--sidebar-width': sidebarWidth,
-              '--sidebar-width-icon': sidebarWidthIcon,
-              '--sidebar-width-mobile': sidebarWidthMobile,
-              ...style,
-            } as React.CSSProperties
-          }
-          className={cn(
-            'group/sidebar-wrapper flex w-full bg-glaze-canvas text-glaze-ink',
-            contained ? 'h-full overflow-hidden rounded-tile' : 'min-h-screen',
-            variant === 'floating' && (contained ? 'gap-3 p-3' : 'gap-4 p-3 sm:p-4'),
-            variant === 'inset' && (contained ? 'gap-2 p-2.5' : 'gap-3 p-3 sm:p-4'),
-            className,
-          )}
-          {...props}
-        >
-          {children}
-        </div>
-      </SidebarContext.Provider>
-    )
-  },
-)
-
-export interface SidebarProps extends React.HTMLAttributes<HTMLElement> {
-  side?: SidebarSide
-  variant?: SidebarVariant
-  collapsible?: SidebarCollapsible
-  mobileTitle?: React.ReactNode
+  return (
+    <SidebarContext.Provider value={contextValue}>
+      <div
+        data-slot="sidebar-wrapper"
+        data-variant={variant}
+        data-state={state}
+        className={cn(
+          'group/sidebar-wrapper flex w-full bg-glaze-canvas text-glaze-n900',
+          contained ? 'h-full overflow-hidden rounded-tile' : 'min-h-screen',
+          variant === 'floating' && (contained ? 'gap-3 p-3' : 'gap-4 p-3 sm:p-4'),
+          variant === 'inset' && (contained ? 'gap-2 p-2.5' : 'gap-3 p-3 sm:p-4'),
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </div>
+    </SidebarContext.Provider>
+  )
 }
 
-export const Sidebar = React.forwardRef<HTMLElement, SidebarProps>(function Sidebar(
-  {
-    side = 'left',
-    variant: variantProp,
-    collapsible = 'icon',
-    mobileTitle,
-    className,
-    style,
-    children,
-    ...props
-  },
-  ref,
-) {
-  const { t } = useTranslation()
+// ============================================================================
+// Sidebar (side rail on desktop / drawer on mobile)
+// ============================================================================
+
+export interface SidebarProps extends React.ComponentProps<'aside'> {
+  /** Docking side */
+  side?: SidebarSide
+  /** Appearance; follows SidebarProvider when omitted */
+  variant?: SidebarVariant
+  /** Desktop collapse mode: icon collapses to an icon rail, offcanvas hides it completely, none doesn't collapse */
+  collapsible?: SidebarCollapsible
+}
+
+export function Sidebar({
+  side = 'left',
+  variant: variantProp,
+  collapsible = 'icon',
+  className,
+  children,
+  ...props
+}: SidebarProps) {
   const { isMobile, state, openMobile, setOpenMobile, contained, variant: ctxVariant } =
     useSidebar()
+  const direction = useDirection()
   const variant = variantProp ?? ctxVariant
 
   const isCollapsed = collapsible !== 'none' && state === 'collapsed'
@@ -212,40 +230,25 @@ export const Sidebar = React.forwardRef<HTMLElement, SidebarProps>(function Side
 
   if (isMobile && !contained) {
     return (
-      <BaseDrawer.Root
-        open={openMobile}
-        onOpenChange={setOpenMobile}
-        swipeDirection={side}
-      >
-        <BaseDrawer.Portal>
-          <BaseDrawer.Backdrop className="glaze-drawer-backdrop fixed inset-0 z-50" />
+      <BaseDrawer.Root open={openMobile} onOpenChange={setOpenMobile} swipeDirection={side}>
+        <BaseDrawer.Portal dir={direction}>
+          <BaseDrawer.Backdrop className="glaze-drawer-backdrop fixed inset-0 z-50 bg-glaze-scrim" />
           <BaseDrawer.Viewport className="fixed inset-0 z-50 flex">
             <BaseDrawer.Popup
-              data-sidebar="sidebar"
+              data-slot="sidebar"
               data-mobile="true"
               data-side={side}
-              style={{ width: 'min(var(--sidebar-width-mobile, 300px), calc(100vw - 24px))' }}
               className={cn(
-                'glaze-drawer-popup fixed top-3 bottom-3 flex flex-col overflow-hidden rounded-tile border border-glaze-line/60 bg-glaze-popup outline-none',
+                'fixed top-3 bottom-3 flex w-[min(var(--sidebar-width-mobile,300px),calc(100vw-24px))] flex-col overflow-hidden rounded-tile bg-glaze-n0 shadow-glaze-modal outline-none',
                 side === 'left' ? 'left-3' : 'right-3',
                 className,
               )}
+              {...(props as React.ComponentProps<typeof BaseDrawer.Popup>)}
             >
-              <div className="flex shrink-0 items-center justify-between border-b border-glaze-divider px-4 py-3">
-                <BaseDrawer.Title className="m-0 font-glaze-display text-[15px] font-extrabold text-glaze-brand">
-                  {mobileTitle ?? t('header.mainNav')}
-                </BaseDrawer.Title>
-                <BaseDrawer.Close
-                  aria-label={t('header.closeNav')}
-                  className={cn(
-                    'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-glaze-pill text-glaze-label hover:bg-glaze-line hover:text-glaze-ink',
-                    PRESS_CLASS,
-                  )}
-                >
-                  <X size={15} weight="bold" />
-                </BaseDrawer.Close>
+              <BaseDrawer.Title className="sr-only">{props['aria-label'] ?? 'Sidebar'}</BaseDrawer.Title>
+              <div data-slot="sidebar-inner" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                {children}
               </div>
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</div>
             </BaseDrawer.Popup>
           </BaseDrawer.Viewport>
         </BaseDrawer.Portal>
@@ -253,40 +256,34 @@ export const Sidebar = React.forwardRef<HTMLElement, SidebarProps>(function Side
     )
   }
 
-  const widthStyle: React.CSSProperties = {
-    width: isOffcanvasCollapsed
-      ? 0
-      : isCollapsed && collapsible === 'icon'
-        ? 'var(--sidebar-width-icon, 76px)'
-        : 'var(--sidebar-width, 280px)',
-    ...style,
-  }
-
   return (
     <aside
-      ref={ref}
-      data-sidebar="sidebar"
+      data-slot="sidebar"
       data-state={collapsible === 'none' ? 'expanded' : state}
       data-collapsible={isCollapsed ? collapsible : ''}
       data-variant={variant}
       data-side={side}
-      style={widthStyle}
       className={cn(
         'group/sidebar relative shrink-0 flex-col overflow-hidden transition-[width,opacity,margin] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
+        isOffcanvasCollapsed
+          ? 'w-0'
+          : isCollapsed && collapsible === 'icon'
+            ? 'w-[var(--sidebar-width-icon,76px)]'
+            : 'w-[var(--sidebar-width,280px)]',
         contained ? 'flex h-full' : 'hidden lg:flex',
         !contained &&
           (variant === 'floating' || variant === 'inset'
             ? 'sticky top-4 h-[calc(100vh-32px)]'
             : 'sticky top-0 h-screen'),
-        variant === 'floating' && 'rounded-tile bg-glaze-card',
-        variant === 'sidebar' && 'bg-glaze-card',
+        variant === 'floating' && 'rounded-tile bg-glaze-n0',
+        variant === 'sidebar' && 'bg-glaze-n0',
         variant === 'inset' && 'bg-transparent',
         side === 'right' && 'order-last',
         isOffcanvasCollapsed &&
           cn(
             'pointer-events-none opacity-0',
-            variant === 'floating' && (contained ? '-mr-3' : '-mr-4'),
-            variant === 'inset' && (contained ? '-mr-2' : '-mr-3'),
+            variant === 'floating' && (contained ? '-me-3' : '-me-4'),
+            variant === 'inset' && (contained ? '-me-2' : '-me-3'),
           ),
         className,
       )}
@@ -295,734 +292,600 @@ export const Sidebar = React.forwardRef<HTMLElement, SidebarProps>(function Side
       {children}
     </aside>
   )
-})
-
-export const SidebarInset = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  function SidebarInset({ className, ...props }, ref) {
-    const { variant, contained } = useSidebar()
-    return (
-      <div
-        ref={ref}
-        data-sidebar="inset"
-        className={cn(
-          'relative flex min-w-0 flex-1 flex-col',
-          variant === 'floating' && 'gap-4',
-          variant === 'sidebar' && 'bg-glaze-canvas',
-          variant === 'inset' &&
-            cn('overflow-hidden rounded-tile bg-glaze-card', contained ? 'h-full' : 'min-h-[calc(100vh-32px)]'),
-          className,
-        )}
-        {...props}
-      />
-    )
-  },
-)
-
-export interface SidebarTriggerProps extends Omit<ButtonProps, 'children'> {
-  icon?: React.ReactNode
-  collapseLabel?: string
-  expandLabel?: string
 }
 
-export const SidebarTrigger = React.forwardRef<HTMLButtonElement, SidebarTriggerProps>(
-  function SidebarTrigger(
-    {
-      icon,
-      collapseLabel,
-      expandLabel,
-      variant,
-      size = 'icon',
-      className,
-      onClick,
-      ...props
-    },
-    ref,
-  ) {
-    const { isMobile, state, toggleSidebar } = useSidebar()
-    const isCollapsed = state === 'collapsed'
-    const { t } = useTranslation()
-    const label = isMobile ? t('header.openNav') : isCollapsed ? expandLabel ?? t('header.expand') : collapseLabel ?? t('header.collapse')
-
-    const btn = (
-      <Button
-        ref={ref}
-        type="button"
-        data-sidebar="trigger"
-        variant={variant ?? (isMobile ? 'secondary' : 'ghost')}
-        size={size}
-        aria-label={label}
-        onClick={(e) => {
-          onClick?.(e)
-          toggleSidebar()
-        }}
-        className={cn('h-9.5 w-9.5', className)}
-        {...props}
-      >
-        {icon ??
-          (isMobile ? (
-            <List size={18} weight="bold" />
-          ) : (
-            <SidebarSimple size={18} weight={isCollapsed ? 'fill' : 'duotone'} />
-          ))}
-      </Button>
-    )
-
-    if (isMobile) return btn
-
-    return (
-      <Tooltip content={label} side="bottom">
-        {btn}
-      </Tooltip>
-    )
-  },
-)
-
-export const SidebarRail = React.forwardRef<
-  HTMLButtonElement,
-  React.ButtonHTMLAttributes<HTMLButtonElement>
->(function SidebarRail({ className, ...props }, ref) {
-  const { toggleSidebar, state } = useSidebar()
-  const { t } = useTranslation()
-  const label = state === 'collapsed' ? t('header.expand') : t('header.collapse')
+/** Main content area beside Sidebar. */
+export function SidebarInset({ className, ...props }: React.ComponentProps<'div'>) {
+  const { variant, contained } = useSidebar()
   return (
-    <button
-      ref={ref}
-      type="button"
-      data-sidebar="rail"
-      aria-label={label}
-      title={label}
-      tabIndex={-1}
-      onClick={toggleSidebar}
+    <div
+      data-slot="sidebar-inset"
       className={cn(
-        'group/rail absolute inset-y-4 right-0 z-20 hidden w-3 cursor-ew-resize items-center justify-center outline-none lg:flex',
-        'group-data-[side=right]/sidebar:right-auto group-data-[side=right]/sidebar:left-0',
+        'relative flex min-w-0 flex-1 flex-col',
+        variant === 'floating' && 'gap-4',
+        variant === 'sidebar' && 'bg-glaze-canvas',
+        variant === 'inset' &&
+          cn(
+            'overflow-hidden rounded-tile bg-glaze-n0',
+            contained ? 'h-full' : 'min-h-[calc(100vh-32px)]',
+          ),
         className,
       )}
       {...props}
+    />
+  )
+}
+
+// ============================================================================
+// SidebarTrigger / SidebarRail
+// ============================================================================
+
+/** Button that toggles the sidebar. children can replace the default icon. */
+export function SidebarTrigger({
+  variant,
+  size = 'icon',
+  className,
+  children,
+  ...props
+}: ButtonProps) {
+  const { isMobile, state, toggleSidebar } = useSidebar()
+  const isCollapsed = state === 'collapsed'
+  const label = props['aria-label'] ?? (isMobile ? 'Open menu' : isCollapsed ? 'Expand sidebar' : 'Collapse sidebar')
+
+  const button = (
+    <Button
+      type="button"
+      data-slot="sidebar-trigger"
+      variant={variant ?? (isMobile ? 'secondary' : 'ghost')}
+      size={size}
+      aria-label={label}
+      className={cn('h-9.5 w-9.5', className)}
+      {...mergeProps<typeof Button>({ onClick: toggleSidebar }, props)}
     >
-      <span className="h-12 w-1 rounded-full bg-transparent transition-colors duration-150 group-hover/rail:bg-glaze-border" />
+      {children ??
+        (isMobile ? (
+          <ListIcon size={18} weight="bold" />
+        ) : (
+          <SidebarSimpleIcon size={18} weight={isCollapsed ? 'fill' : 'duotone'} />
+        ))}
+    </Button>
+  )
+
+  if (isMobile) return button
+
+  return (
+    <Tooltip>
+      <TooltipTrigger render={button} />
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Thin strip along the sidebar edge; click to toggle expansion. */
+export function SidebarRail({ className, ...props }: React.ComponentProps<'button'>) {
+  const { toggleSidebar, state } = useSidebar()
+  return (
+    <button
+      type="button"
+      data-slot="sidebar-rail"
+      aria-label={state === 'collapsed' ? 'Expand sidebar' : 'Collapse sidebar'}
+      title={state === 'collapsed' ? 'Expand sidebar' : 'Collapse sidebar'}
+      tabIndex={-1}
+      className={cn(
+        'group/rail absolute inset-y-4 end-0 z-20 hidden w-3 cursor-ew-resize items-center justify-center outline-none lg:flex',
+        'group-data-[side=right]/sidebar:end-auto group-data-[side=right]/sidebar:start-0',
+        className,
+      )}
+      {...mergeProps<'button'>({ onClick: toggleSidebar }, props)}
+    >
+      <span className="h-12 w-1 rounded-full bg-transparent transition-colors duration-150 group-hover/rail:bg-glaze-n300" />
     </button>
   )
-})
+}
 
-export const SidebarHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  function SidebarHeader({ className, ...props }, ref) {
-    const { state, isMobile } = useSidebar()
-    const collapsed = !isMobile && state === 'collapsed'
-    return (
-      <div
-        ref={ref}
-        data-sidebar="header"
-        className={cn(
-          'flex shrink-0 flex-col gap-2',
-          collapsed ? 'px-2 pt-3 pb-2' : 'px-3 pt-3.5 pb-2',
-          className,
-        )}
-        {...props}
-      />
-    )
-  },
-)
+// ============================================================================
+// Structure: Header / Content / Footer / Separator
+// ============================================================================
 
-export const SidebarFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  function SidebarFooter({ className, ...props }, ref) {
-    const { state, isMobile } = useSidebar()
-    const collapsed = !isMobile && state === 'collapsed'
-    return (
-      <div
-        ref={ref}
-        data-sidebar="footer"
-        className={cn(
-          'flex shrink-0 flex-col gap-2 border-t border-glaze-divider',
-          collapsed ? 'p-2' : 'p-3',
-          className,
-        )}
-        {...props}
-      />
-    )
-  },
-)
-
-export const SidebarContent = React.forwardRef<HTMLElement, React.HTMLAttributes<HTMLElement>>(
-  function SidebarContent({ className, ...props }, ref) {
-    const { t } = useTranslation()
-    const { state, isMobile } = useSidebar()
-    const collapsed = !isMobile && state === 'collapsed'
-    return (
-      <nav
-        ref={ref}
-        data-sidebar="content"
-        aria-label={t('header.mainNav')}
-        className={cn(
-          'flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pb-3',
-          collapsed ? 'px-2' : 'px-2.5',
-          className,
-        )}
-        {...props}
-      />
-    )
-  },
-)
-
-export const SidebarSeparator = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(function SidebarSeparator({ className, ...props }, ref) {
+export function SidebarHeader({ className, ...props }: React.ComponentProps<'div'>) {
+  const iconRail = useIconRail()
   return (
     <div
-      ref={ref}
-      role="separator"
-      data-sidebar="separator"
-      className={cn('mx-2 my-1.5 h-px bg-glaze-divider', className)}
+      data-slot="sidebar-header"
+      className={cn(
+        'flex shrink-0 flex-col gap-2',
+        iconRail ? 'px-2 pt-3 pb-2' : 'px-3 pt-3.5 pb-2',
+        className,
+      )}
       {...props}
     />
   )
-})
-
-export const SidebarGroup = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  function SidebarGroup({ className, ...props }, ref) {
-    return (
-      <div
-        ref={ref}
-        data-sidebar="group"
-        className={cn('relative flex w-full min-w-0 flex-col pt-3 first:pt-1', className)}
-        {...props}
-      />
-    )
-  },
-)
-
-export interface SidebarGroupLabelProps extends React.HTMLAttributes<HTMLDivElement> {
-  collapsible?: boolean
-  open?: boolean
-  onToggle?: () => void
-  action?: React.ReactNode
 }
 
-export const SidebarGroupLabel = React.forwardRef<HTMLDivElement, SidebarGroupLabelProps>(
-  function SidebarGroupLabel(
-    { collapsible = false, open = true, onToggle, action, className, children, ...props },
-    ref,
-  ) {
-    const { state, isMobile } = useSidebar()
-    const collapsed = !isMobile && state === 'collapsed'
-
-    if (collapsed) {
-      return (
-        <div
-          ref={ref}
-          data-sidebar="group-label"
-          aria-hidden="true"
-          className="mx-auto my-1.5 h-px w-6 bg-glaze-divider"
-        />
-      )
-    }
-
-    return (
-      <div
-        ref={ref}
-        data-sidebar="group-label"
-        className={cn('mb-1 flex items-center justify-between gap-1 px-3', className)}
-        {...props}
-      >
-        {collapsible ? (
-          <button
-            type="button"
-            onClick={onToggle}
-            className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-bold tracking-[0.06em] text-glaze-subtle uppercase transition-colors outline-none hover:text-glaze-ink"
-          >
-            <CaretRight
-              size={11}
-              weight="bold"
-              className={cn(
-                'transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]',
-                open && 'rotate-90',
-              )}
-            />
-            <span>{children}</span>
-          </button>
-        ) : (
-          <span className="text-[11px] font-bold tracking-[0.06em] text-glaze-subtle uppercase">
-            {children}
-          </span>
-        )}
-        {action}
-      </div>
-    )
-  },
-)
-
-export interface SidebarGroupActionProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  tooltip?: string
-}
-
-export const SidebarGroupAction = React.forwardRef<HTMLButtonElement, SidebarGroupActionProps>(
-  function SidebarGroupAction({ tooltip, className, ...props }, ref) {
-    const btn = (
-      <button
-        ref={ref}
-        type="button"
-        data-sidebar="group-action"
-        className={cn(
-          'inline-flex h-5.5 w-5.5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#8A90A0] hover:bg-[#F2F3F5] hover:text-[#1B1F27] outline-none focus-visible:ring-2 focus-visible:ring-[#7B80EA]',
-          PRESS_CLASS,
-          className,
-        )}
-        {...props}
-      />
-    )
-    if (tooltip) {
-      return (
-        <Tooltip content={tooltip} side="top">
-          {btn}
-        </Tooltip>
-      )
-    }
-    return btn
-  },
-)
-
-export const SidebarGroupContent = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement>
->(function SidebarGroupContent({ className, ...props }, ref) {
+export function SidebarFooter({ className, ...props }: React.ComponentProps<'div'>) {
+  const iconRail = useIconRail()
   return (
     <div
-      ref={ref}
-      data-sidebar="group-content"
+      data-slot="sidebar-footer"
+      className={cn(
+        'flex shrink-0 flex-col gap-2 border-t border-glaze-n50',
+        iconRail ? 'p-2' : 'p-3',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+/** Scrollable navigation area. */
+export function SidebarContent({ className, ...props }: React.ComponentProps<'nav'>) {
+  const iconRail = useIconRail()
+  return (
+    <nav
+      data-slot="sidebar-content"
+      aria-label="Sidebar navigation"
+      className={cn(
+        'flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pb-3',
+        iconRail ? 'px-2' : 'px-2.5',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+export function SidebarSeparator({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      role="separator"
+      data-slot="sidebar-separator"
+      className={cn('mx-2 my-1.5 h-px bg-glaze-n150', className)}
+      {...props}
+    />
+  )
+}
+
+// ============================================================================
+// Groups: Group / GroupLabel / GroupAction / GroupContent
+// ============================================================================
+
+export function SidebarGroup({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="sidebar-group"
+      className={cn(
+        'group/sidebar-group relative flex w-full min-w-0 flex-col pt-3 first:pt-1',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+export type SidebarGroupLabelProps = useRender.ComponentProps<'div'>
+
+/**
+ * Group label. Shown as a short divider in the icon rail.
+ * For a collapsible label, use `render={<button type="button" onClick={…} />}`.
+ */
+export function SidebarGroupLabel({ className, render, ...props }: SidebarGroupLabelProps) {
+  const iconRail = useIconRail()
+  const label = useRender({
+    defaultTagName: 'div',
+    render,
+    props: {
+      'data-slot': 'sidebar-group-label',
+      className: cn(
+        'mb-1 flex h-6 shrink-0 items-center gap-1 px-3 text-xs font-medium tracking-wide text-glaze-n600 uppercase outline-none transition-colors',
+        '[&:is(button)]:cursor-pointer [&:is(button)]:hover:text-glaze-n900 [&>svg]:shrink-0',
+        className,
+      ),
+      ...props,
+    },
+  })
+
+  if (iconRail) {
+    return (
+      <div
+        data-slot="sidebar-group-label"
+        aria-hidden="true"
+        className="mx-auto my-1.5 h-px w-6 bg-glaze-n150"
+      />
+    )
+  }
+
+  return label
+}
+
+/** Small button to the right of the group label (e.g. "New"). */
+export function SidebarGroupAction({ className, ...props }: React.ComponentProps<'button'>) {
+  const iconRail = useIconRail()
+  if (iconRail) return null
+  return (
+    <button
+      type="button"
+      data-slot="sidebar-group-action"
+      className={cn(
+        'glaze-hit-area [--glaze-hit-size:32px] absolute top-3 end-3 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-glaze-n500 outline-none group-first/sidebar-group:top-1 hover:bg-glaze-n50 hover:text-glaze-n900 focus-visible:ring-2 focus-visible:ring-glaze-accent-500',
+        PRESS_CLASS,
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+export function SidebarGroupContent({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="sidebar-group-content"
       className={cn('flex w-full flex-col gap-0.5', className)}
       {...props}
     />
   )
-})
-
-export const SidebarMenu = React.forwardRef<HTMLUListElement, React.HTMLAttributes<HTMLUListElement>>(
-  function SidebarMenu({ className, ...props }, ref) {
-    return (
-      <ul
-        ref={ref}
-        data-sidebar="menu"
-        className={cn('m-0 flex w-full min-w-0 list-none flex-col gap-0.5 p-0', className)}
-        {...props}
-      />
-    )
-  },
-)
-
-export const SidebarMenuItem = React.forwardRef<HTMLLIElement, React.LiHTMLAttributes<HTMLLIElement>>(
-  function SidebarMenuItem({ className, ...props }, ref) {
-    return (
-      <li
-        ref={ref}
-        data-sidebar="menu-item"
-        className={cn('group/menu-item relative', className)}
-        {...props}
-      />
-    )
-  },
-)
-
-export interface SidebarMenuButtonProps {
-  isActive?: boolean
-  size?: 'sm' | 'default' | 'lg'
-  icon?: React.ReactNode
-  trailing?: React.ReactNode
-  tooltip?: React.ReactNode
-  disabled?: boolean
-  href?: string
-  target?: string
-  rel?: string
-  forceExpanded?: boolean
-  onClick?: React.MouseEventHandler<HTMLElement>
-  'aria-label'?: string
-  className?: string
-  children?: React.ReactNode
 }
 
-export const SidebarMenuButton = React.forwardRef<HTMLElement, SidebarMenuButtonProps>(
-  function SidebarMenuButton(
-    {
-      isActive = false,
-      size = 'default',
-      icon,
-      trailing,
-      tooltip,
-      disabled = false,
-      href,
-      target,
-      rel,
-      forceExpanded = false,
-      onClick,
-      'aria-label': ariaLabel,
-      className,
-      children,
+// ============================================================================
+// Menu: Menu / MenuItem / MenuButton / MenuAction / MenuBadge
+// ============================================================================
+
+export function SidebarMenu({ className, ...props }: React.ComponentProps<'ul'>) {
+  return (
+    <ul
+      data-slot="sidebar-menu"
+      className={cn('m-0 flex w-full min-w-0 list-none flex-col gap-0.5 p-0', className)}
+      {...props}
+    />
+  )
+}
+
+export function SidebarMenuItem({ className, ...props }: React.ComponentProps<'li'>) {
+  return (
+    <li
+      data-slot="sidebar-menu-item"
+      className={cn('group/menu-item relative', className)}
+      {...props}
+    />
+  )
+}
+
+type SidebarMenuButtonSize = 'sm' | 'default' | 'lg'
+
+const MENU_BUTTON_SIZE: Record<SidebarMenuButtonSize, string> = {
+  sm: 'h-8.5 text-xs',
+  default: 'h-9.5 text-sm',
+  lg: 'h-11 text-sm',
+}
+
+function menuButtonClass(active: boolean, iconRail: boolean, size: SidebarMenuButtonSize) {
+  return cn(
+    'relative flex w-full items-center rounded-control text-start font-medium transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)] select-none outline-none no-underline',
+    'focus-visible:ring-2 focus-visible:ring-glaze-accent-500',
+    'disabled:pointer-events-none disabled:opacity-60 aria-disabled:pointer-events-none aria-disabled:opacity-60',
+    '[&>span]:min-w-0 [&>span]:truncate [&>svg]:shrink-0',
+    iconRail
+      ? 'mx-auto h-10 w-10 justify-center p-0 [&>:not(:first-child)]:sr-only'
+      : cn('gap-2.5 px-3', MENU_BUTTON_SIZE[size]),
+    active
+      ? 'cursor-pointer bg-glaze-accent-50 text-glaze-accent-900 [&>svg:first-child]:text-glaze-accent-700'
+      : 'cursor-pointer text-glaze-n700 hover:bg-glaze-n25 hover:text-glaze-n900 [&>svg:first-child]:text-glaze-n600 hover:[&>svg:first-child]:text-glaze-n900',
+  )
+}
+
+export interface SidebarMenuButtonProps extends useRender.ComponentProps<'button'> {
+  /** Current page */
+  active?: boolean
+  /** Height of the menu button */
+  size?: SidebarMenuButtonSize
+  /** Tooltip shown on hover when collapsed to the icon rail, usually the menu name */
+  tooltip?: React.ReactNode
+}
+
+/**
+ * Menu item button. Write children as "icon + `<span>` text + optional SidebarMenuBadge"; only the first child stays in the icon rail.
+ * For links use `render={<a href="…" />}`.
+ */
+export function SidebarMenuButton({
+  active = false,
+  size = 'default',
+  tooltip,
+  render,
+  className,
+  ...props
+}: SidebarMenuButtonProps) {
+  const iconRail = useIconRail()
+  const element = useRender({
+    defaultTagName: 'button',
+    render,
+    props: {
+      type: render ? undefined : 'button',
+      'data-slot': 'sidebar-menu-button',
+      'data-size': size,
+      'data-active': active ? 'true' : undefined,
+      'aria-current': active ? 'page' : undefined,
+      className: cn(menuButtonClass(active, iconRail, size), className),
+      ...props,
     },
-    ref,
-  ) {
-    const { state, isMobile } = useSidebar()
-    const collapsed = !forceExpanded && !isMobile && state === 'collapsed'
+  })
 
-    const baseClass = cn(
-      'group/menu-btn relative flex w-full items-center rounded-full font-semibold transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)] select-none outline-none',
-      'focus-visible:ring-2 focus-visible:ring-[#7B80EA]',
-      collapsed
-        ? 'mx-auto h-10 w-10 justify-center p-0'
-        : cn(
-            'gap-2.5 px-3',
-            size === 'sm' && 'h-8.5 text-[12.5px]',
-            size === 'default' && 'h-9.5 text-[13px]',
-            size === 'lg' && 'h-11 text-[13.5px]',
-          ),
-      disabled
-        ? 'cursor-not-allowed text-glaze-subtle opacity-60'
-        : isActive
-          ? 'cursor-pointer bg-glaze-active-bg text-glaze-active-fg'
-          : 'cursor-pointer text-glaze-label hover:bg-glaze-soft hover:text-glaze-ink',
-      className,
-    )
+  if (!tooltip || !iconRail) return element
 
-    const inner = (
-      <>
-        {icon && (
-          <span
-            className={cn(
-              'inline-flex shrink-0 items-center justify-center transition-colors',
-              isActive
-                ? 'text-glaze-active-icon'
-                : disabled
-                  ? 'text-glaze-subtle'
-                  : 'text-glaze-muted group-hover/menu-btn:text-glaze-ink',
-            )}
-          >
-            {icon}
-          </span>
-        )}
-        {!collapsed && <span className="min-w-0 flex-1 truncate text-left">{children}</span>}
-        {!collapsed && trailing && (
-          <span className="flex shrink-0 items-center gap-1.5">{trailing}</span>
-        )}
-      </>
-    )
+  return (
+    <Tooltip>
+      <TooltipTrigger render={element} delay={140} />
+      <TooltipContent side="right">{tooltip}</TooltipContent>
+    </Tooltip>
+  )
+}
 
-    const fallbackLabel =
-      ariaLabel ?? (typeof children === 'string' ? children : undefined)
-
-    const element = href ? (
-      <a
-        ref={ref as React.Ref<HTMLAnchorElement>}
-        href={href}
-        target={target}
-        rel={rel ?? (target === '_blank' ? 'noopener noreferrer' : undefined)}
-        data-sidebar="menu-button"
-        data-active={isActive ? 'true' : undefined}
-        aria-current={isActive ? 'page' : undefined}
-        aria-label={collapsed ? fallbackLabel : ariaLabel}
-        onClick={onClick}
-        className={cn(
-          baseClass,
-          'no-underline forced-colors:aria-[current=page]:outline-2 forced-colors:aria-[current=page]:outline-offset-[-2px]',
-        )}
-      >
-        {inner}
-      </a>
-    ) : (
-      <button
-        ref={ref as React.Ref<HTMLButtonElement>}
-        type="button"
-        disabled={disabled}
-        data-sidebar="menu-button"
-        data-active={isActive ? 'true' : undefined}
-        aria-current={isActive ? 'page' : undefined}
-        aria-label={collapsed ? fallbackLabel : ariaLabel}
-        onClick={disabled ? undefined : onClick}
-        className={baseClass}
-      >
-        {inner}
-      </button>
-    )
-
-    const resolvedTooltip = tooltip ?? (collapsed ? children : undefined)
-
-    if (resolvedTooltip && (collapsed || tooltip)) {
-      return (
-        <Tooltip content={resolvedTooltip} side="right" delay={140}>
-          {disabled ? <span className="block w-full">{element}</span> : element}
-        </Tooltip>
-      )
-    }
-
-    return element
-  },
-)
-
-export interface SidebarMenuActionProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface SidebarMenuActionProps extends React.ComponentProps<'button'> {
+  /** Shown only while hovering the menu item */
   showOnHover?: boolean
 }
 
-export const SidebarMenuAction = React.forwardRef<HTMLButtonElement, SidebarMenuActionProps>(
-  function SidebarMenuAction({ showOnHover = false, className, ...props }, ref) {
-    const { state, isMobile } = useSidebar()
-    if (!isMobile && state === 'collapsed') return null
-
-    return (
-      <button
-        ref={ref}
-        type="button"
-        data-sidebar="menu-action"
-        className={cn(
-          'inline-flex h-6.5 w-6.5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#8A90A0] transition-opacity outline-none',
-          'hover:bg-[#E8EBF0] hover:text-[#1B1F27] data-popup-open:bg-[#E8EBF0] data-popup-open:text-[#1B1F27] data-popup-open:opacity-100',
-          showOnHover && 'opacity-0 group-hover/menu-item:opacity-100 focus-visible:opacity-100',
-          className,
-        )}
-        {...props}
-      />
-    )
-  },
-)
-
-export const SidebarMenuBadge = React.forwardRef<
-  HTMLSpanElement,
-  React.HTMLAttributes<HTMLSpanElement>
->(function SidebarMenuBadge({ className, ...props }, ref) {
-  const { state, isMobile } = useSidebar()
-  if (!isMobile && state === 'collapsed') return null
-
+/** Action button next to a menu item (e.g. "More"). */
+export function SidebarMenuAction({ showOnHover = false, className, ...props }: SidebarMenuActionProps) {
+  const iconRail = useIconRail()
+  if (iconRail) return null
   return (
-    <span
-      ref={ref}
-      data-sidebar="menu-badge"
+    <button
+      type="button"
+      data-slot="sidebar-menu-action"
       className={cn(
-        'inline-flex shrink-0 items-center justify-center font-glaze-mono text-[11px] font-semibold text-[#8A90A0] select-none',
+        'glaze-hit-area [--glaze-hit-size:32px] inline-flex h-6.5 w-6.5 shrink-0 cursor-pointer items-center justify-center rounded-full text-glaze-n500 transition-opacity outline-none',
+        'hover:bg-glaze-n100 hover:text-glaze-n900 data-popup-open:bg-glaze-n100 data-popup-open:text-glaze-n900 data-popup-open:opacity-100',
+        showOnHover && 'opacity-0 group-hover/menu-item:opacity-100 focus-visible:opacity-100',
         className,
       )}
       {...props}
     />
   )
-})
-
-export const SidebarMenuSub = React.forwardRef<
-  HTMLUListElement,
-  React.HTMLAttributes<HTMLUListElement>
->(function SidebarMenuSub({ className, ...props }, ref) {
-  return (
-    <ul
-      ref={ref}
-      data-sidebar="menu-sub"
-      className={cn(
-        'm-0 mt-0.5 ml-4.5 flex list-none flex-col gap-0.5 border-l border-[#E8EBF0] p-0 pl-2.5',
-        className,
-      )}
-      {...props}
-    />
-  )
-})
-
-export const SidebarMenuSubItem = React.forwardRef<
-  HTMLLIElement,
-  React.LiHTMLAttributes<HTMLLIElement>
->(function SidebarMenuSubItem({ className, ...props }, ref) {
-  return (
-    <li
-      ref={ref}
-      data-sidebar="menu-sub-item"
-      className={cn('relative', className)}
-      {...props}
-    />
-  )
-})
-
-export interface SidebarMenuSubButtonProps {
-  isActive?: boolean
-  size?: 'sm' | 'md'
-  icon?: React.ReactNode
-  trailing?: React.ReactNode
-  href?: string
-  onClick?: React.MouseEventHandler<HTMLElement>
-  className?: string
-  children?: React.ReactNode
 }
 
-export const SidebarMenuSubButton = React.forwardRef<HTMLElement, SidebarMenuSubButtonProps>(
-  function SidebarMenuSubButton(
-    { isActive = false, size = 'md', icon, trailing, href, onClick, className, children },
-    ref,
-  ) {
-    const baseClass = cn(
-      'group/sub-btn flex w-full cursor-pointer items-center gap-2.5 rounded-full pr-2.5 pl-3 font-semibold transition-colors duration-150 select-none outline-none',
-      'focus-visible:ring-2 focus-visible:ring-[#7B80EA]',
-      size === 'sm' ? 'h-8 text-[12px]' : 'h-8.5 text-[12.5px]',
-      isActive
-        ? 'bg-[#F3F4FE] text-[#262B7A]'
-        : 'text-[#5B6170] hover:bg-[#F6F7F9] hover:text-[#1B1F27]',
-      className,
-    )
+/** Number or marker on the right of a menu item, placed inside SidebarMenuButton. */
+export function SidebarMenuBadge({ className, ...props }: React.ComponentProps<'span'>) {
+  const iconRail = useIconRail()
+  if (iconRail) return null
+  return (
+    <span
+      data-slot="sidebar-menu-badge"
+      className={cn(
+        'ms-auto inline-flex shrink-0 items-center justify-center gap-1.5 font-glaze-mono text-xs font-medium text-glaze-n600 select-none',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
 
-    const leading = icon ?? (
-      <span
-        className={cn(
-          'h-1.5 w-1.5 shrink-0 rounded-full transition-colors',
-          isActive ? 'bg-[#4A4FB8]' : 'bg-[#CDD3DD] group-hover/sub-btn:bg-[#8A90A0]',
-        )}
-      />
-    )
+// ============================================================================
+// Submenu: MenuSub / MenuSubItem / MenuSubButton
+// ============================================================================
 
-    const inner = (
-      <>
-        <span
-          className={cn(
-            'inline-flex shrink-0 items-center justify-center',
-            isActive ? 'text-[#4A4FB8]' : 'text-[#6B7280] group-hover/sub-btn:text-[#1B1F27]',
-          )}
-        >
-          {leading}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-left">{children}</span>
-        {trailing && <span className="flex shrink-0 items-center gap-1.5">{trailing}</span>}
-      </>
-    )
+export function SidebarMenuSub({ className, ...props }: React.ComponentProps<'ul'>) {
+  return (
+    <ul
+      data-slot="sidebar-menu-sub"
+      className={cn(
+        'm-0 mt-0.5 ms-4.5 flex list-none flex-col gap-0.5 border-s border-glaze-n100 p-0 ps-2.5',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
 
-    if (href) {
-      return (
-        <a
-          ref={ref as React.Ref<HTMLAnchorElement>}
-          href={href}
-          data-sidebar="menu-sub-button"
-          data-active={isActive ? 'true' : undefined}
-          onClick={onClick}
-          className={cn(baseClass, 'no-underline')}
-        >
-          {inner}
-        </a>
-      )
-    }
+export function SidebarMenuSubItem({ className, ...props }: React.ComponentProps<'li'>) {
+  return <li data-slot="sidebar-menu-sub-item" className={cn('relative', className)} {...props} />
+}
 
-    return (
-      <button
-        ref={ref as React.Ref<HTMLButtonElement>}
-        type="button"
-        data-sidebar="menu-sub-button"
-        data-active={isActive ? 'true' : undefined}
-        aria-current={isActive ? 'page' : undefined}
-        onClick={onClick}
-        className={baseClass}
-      >
-        {inner}
-      </button>
-    )
-  },
-)
+export interface SidebarMenuSubButtonProps extends useRender.ComponentProps<'button'> {
+  /** Current page */
+  active?: boolean
+  /** Height of the submenu item */
+  size?: 'sm' | 'md'
+}
 
-export interface SidebarMenuCollapsibleProps {
-  icon: React.ReactNode
-  label: string
-  badge?: React.ReactNode
-  open?: boolean
-  defaultOpen?: boolean
-  onOpenChange?: (open: boolean) => void
-  hasActiveChild?: boolean
-  level?: 0 | 1
-  flyoutContent?: React.ReactNode
-  children: React.ReactNode
+/** Submenu item. Shows a small dot in front when children has no icon. */
+export function SidebarMenuSubButton({
+  active = false,
+  size = 'md',
+  render,
+  className,
+  ...props
+}: SidebarMenuSubButtonProps) {
+  return useRender({
+    defaultTagName: 'button',
+    render,
+    props: {
+      type: render ? undefined : 'button',
+      'data-slot': 'sidebar-menu-sub-button',
+      'data-size': size,
+      'data-active': active ? 'true' : undefined,
+      'aria-current': active ? 'page' : undefined,
+      className: cn(
+        'flex w-full cursor-pointer items-center gap-2.5 rounded-control pe-2.5 ps-3 text-start font-medium transition-colors duration-150 select-none outline-none no-underline',
+        'focus-visible:ring-2 focus-visible:ring-glaze-accent-500',
+        '[&>span]:min-w-0 [&>span]:truncate [&>svg]:shrink-0',
+        'before:size-1.5 before:shrink-0 before:rounded-full before:transition-colors has-[>svg:first-child]:before:hidden',
+        size === 'sm' ? 'h-8 text-xs' : 'h-8.5 text-xs',
+        active
+          ? 'bg-glaze-accent-50 text-glaze-accent-900 before:bg-glaze-accent-700 [&>svg:first-child]:text-glaze-accent-700'
+          : 'text-glaze-n700 before:bg-glaze-n300 hover:bg-glaze-n25 hover:text-glaze-n900 hover:before:bg-glaze-n500 [&>svg:first-child]:text-glaze-n600 hover:[&>svg:first-child]:text-glaze-n900',
+        className,
+      ),
+      ...props,
+    },
+  })
+}
+
+// ============================================================================
+// Collapsible menu: MenuCollapsible / Trigger / Content
+// A collapsible panel when expanded; in the icon rail, top-level collapsible menus become submenus that pop out to the right.
+// ============================================================================
+
+const SidebarMenuCollapsibleContext = React.createContext(false)
+
+/** Collapsible menu group, placed inside SidebarMenuItem. */
+export interface SidebarMenuCollapsibleProps
+  extends Omit<React.ComponentProps<typeof BaseCollapsible.Root>, 'className'> {
+  /** Classes of the collapsible group */
+  className?: string
 }
 
 export function SidebarMenuCollapsible({
-  icon,
-  label,
-  badge,
-  open,
-  defaultOpen = false,
-  onOpenChange,
-  hasActiveChild = false,
-  level = 0,
-  flyoutContent,
+  className,
   children,
+  open,
+  defaultOpen,
+  onOpenChange,
+  ...props
 }: SidebarMenuCollapsibleProps) {
-  const { state, isMobile } = useSidebar()
-  const collapsed = !isMobile && state === 'collapsed'
+  const flyout = useIconRail()
 
-  if (collapsed && level === 0) {
+  if (flyout) {
     return (
-      <Popover
-        side="right"
-        align="start"
-        title={label}
-        className="w-60 p-3"
-        trigger={
-          <button
-            type="button"
-            aria-label={label}
-            data-sidebar="menu-button"
-            data-active={hasActiveChild ? 'true' : undefined}
-            className={cn(
-              'mx-auto flex h-10 w-10 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 outline-none',
-              'focus-visible:ring-2 focus-visible:ring-[#7B80EA]',
-              hasActiveChild
-                ? 'bg-[#F3F4FE] text-[#4A4FB8]'
-                : 'text-[#6B7280] hover:bg-[#F6F7F9] hover:text-[#1B1F27] data-popup-open:bg-[#F2F3F5] data-popup-open:text-[#1B1F27]',
-            )}
-          >
-            {icon}
-          </button>
-        }
-      >
-        <div className="flex flex-col gap-1">{flyoutContent ?? children}</div>
-      </Popover>
+      <SidebarMenuCollapsibleContext.Provider value>
+        <div data-slot="sidebar-menu-collapsible" className={className}>
+          <Popover>{children}</Popover>
+        </div>
+      </SidebarMenuCollapsibleContext.Provider>
     )
   }
 
   return (
-    <BaseCollapsible.Root open={open} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
-      <BaseCollapsible.Trigger
-        data-sidebar="menu-collapsible-trigger"
-        className={cn(
-          'group/collapsible flex w-full cursor-pointer items-center gap-2.5 rounded-full font-semibold transition-colors duration-150 select-none outline-none',
-          'focus-visible:ring-2 focus-visible:ring-[#7B80EA]',
-          level === 0 ? 'h-9.5 px-3 text-[13px]' : 'h-8.5 px-3 text-[12.5px]',
-          hasActiveChild
-            ? 'text-[#262B7A] hover:bg-[#F3F4FE]/70'
-            : 'text-[#5B6170] hover:bg-[#F6F7F9] hover:text-[#1B1F27]',
-        )}
+    <SidebarMenuCollapsibleContext.Provider value={false}>
+      <BaseCollapsible.Root
+        data-slot="sidebar-menu-collapsible"
+        open={open}
+        defaultOpen={defaultOpen}
+        onOpenChange={onOpenChange}
+        className={className}
+        {...props}
       >
-        <span
-          className={cn(
-            'inline-flex shrink-0 items-center justify-center',
-            hasActiveChild
-              ? 'text-[#4A4FB8]'
-              : 'text-[#6B7280] group-hover/collapsible:text-[#1B1F27]',
-          )}
-        >
-          {icon}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-left">{label}</span>
-        {badge}
-        <CaretDown
-          size={13}
-          weight="bold"
-          className="shrink-0 text-[#8A90A0] transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-panel-open/collapsible:rotate-180"
-        />
-      </BaseCollapsible.Trigger>
-      <BaseCollapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0">
-        <SidebarMenuSub>{children}</SidebarMenuSub>
-      </BaseCollapsible.Panel>
-    </BaseCollapsible.Root>
+        {children}
+      </BaseCollapsible.Root>
+    </SidebarMenuCollapsibleContext.Provider>
   )
 }
 
-export function SidebarMenuSkeleton({
-  showIcon = true,
+export interface SidebarMenuCollapsibleTriggerProps
+  extends React.ComponentProps<typeof BaseCollapsible.Trigger> {
+  /** The submenu contains the current page */
+  active?: boolean
+  /** Height of the trigger row; ignored in the icon rail */
+  size?: 'default' | 'sm'
+}
+
+/** Header row of the collapsible menu. children follow the SidebarMenuButton pattern; a chevron is added on the right. */
+export function SidebarMenuCollapsibleTrigger({
+  active = false,
+  size = 'default',
   className,
-}: {
+  children,
+  ...props
+}: SidebarMenuCollapsibleTriggerProps) {
+  const flyout = React.useContext(SidebarMenuCollapsibleContext)
+
+  if (flyout) {
+    return (
+      <PopoverTrigger
+        data-slot="sidebar-menu-collapsible-trigger"
+        data-active={active ? 'true' : undefined}
+        className={cn(
+          menuButtonClass(active, true, 'default'),
+          !active && 'data-popup-open:bg-glaze-n50 data-popup-open:text-glaze-n900',
+          className,
+        )}
+        {...(props as React.ComponentProps<typeof PopoverTrigger>)}
+      >
+        {children}
+      </PopoverTrigger>
+    )
+  }
+
+  return (
+    <BaseCollapsible.Trigger
+      data-slot="sidebar-menu-collapsible-trigger"
+      data-active={active ? 'true' : undefined}
+      className={cn(
+        'group/collapsible',
+        menuButtonClass(false, false, size === 'sm' ? 'sm' : 'default'),
+        active &&
+          'text-glaze-accent-900 hover:bg-glaze-accent-50/70 hover:text-glaze-accent-900 [&>svg:first-child]:text-glaze-accent-700 hover:[&>svg:first-child]:text-glaze-accent-700',
+        '[&>[data-slot=sidebar-menu-badge]~[data-slot=sidebar-menu-collapsible-caret]]:ms-0',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <CaretDownIcon
+        data-slot="sidebar-menu-collapsible-caret"
+        size={14}
+        weight="bold"
+        className="ms-auto shrink-0 text-glaze-n500 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-data-panel-open/collapsible:rotate-180"
+      />
+    </BaseCollapsible.Trigger>
+  )
+}
+
+/** Content of the collapsible menu, usually SidebarMenuSub. */
+export function SidebarMenuCollapsibleContent({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof BaseCollapsible.Panel>) {
+  const flyout = React.useContext(SidebarMenuCollapsibleContext)
+
+  if (flyout) {
+    return (
+      <PopoverContent
+        data-slot="sidebar-menu-collapsible-content"
+        side="right"
+        align="start"
+        className={cn(
+          'w-60 gap-1 p-3',
+          '[&_[data-slot=sidebar-menu-sub]]:m-0 [&_[data-slot=sidebar-menu-sub]]:border-0 [&_[data-slot=sidebar-menu-sub]]:p-0',
+          className,
+        )}
+      >
+        <SidebarFlyoutContext.Provider value>{children}</SidebarFlyoutContext.Provider>
+      </PopoverContent>
+    )
+  }
+
+  return (
+    <BaseCollapsible.Panel
+      data-slot="sidebar-menu-collapsible-content"
+      className={cn(
+        'h-(--collapsible-panel-height) overflow-hidden transition-[height,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </BaseCollapsible.Panel>
+  )
+}
+
+// ============================================================================
+// SidebarMenuSkeleton
+// ============================================================================
+
+export interface SidebarMenuSkeletonProps extends React.ComponentProps<'div'> {
+  /** Shows an icon placeholder */
   showIcon?: boolean
-  className?: string
-}) {
+}
+
+export function SidebarMenuSkeleton({ showIcon = true, className, ...props }: SidebarMenuSkeletonProps) {
   return (
     <div
-      data-sidebar="menu-skeleton"
+      data-slot="sidebar-menu-skeleton"
       className={cn('flex h-9.5 items-center gap-2.5 px-3', className)}
+      {...props}
     >
-      {showIcon && <span className="h-4.5 w-4.5 shrink-0 animate-pulse rounded-full bg-[#EEF0F3]" />}
-      <span className="h-3.5 w-3/4 animate-pulse rounded-full bg-[#EEF0F3]" />
+      {showIcon && <Skeleton shape="circle" className="h-4.5 w-4.5 shrink-0" />}
+      <Skeleton className="h-3.5 w-3/4" />
     </div>
   )
 }

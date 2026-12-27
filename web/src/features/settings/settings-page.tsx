@@ -19,12 +19,12 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useRules, useSettings } from "@/api";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
+import { NumberField } from "@/components/controls";
 import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { HueTag } from "@/components/ui/hue-tag";
 import { Input } from "@/components/ui/input";
-import { NumberField } from "@/components/ui/number-field";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { Tile } from "@/components/ui/tile";
 import { SaveBar } from "@/features/policy/save-bar";
@@ -131,17 +131,6 @@ export function SettingsPage() {
   const aiTab = parseAiTab(search);
   const tabRefs = useRef<Partial<Record<SettingsSection, HTMLButtonElement | null>>>({});
 
-  useEffect(() => {
-    if (!query.isSuccess) return;
-    const current = tabRefs.current[section];
-    const strip = current?.parentElement;
-    if (current && strip && strip.scrollWidth > strip.clientWidth) {
-      const tab = current.getBoundingClientRect();
-      const bounds = strip.getBoundingClientRect();
-      if (tab.left < bounds.left || tab.right > bounds.right)
-        strip.scrollLeft += tab.left - bounds.left - (bounds.width - tab.width) / 2;
-    }
-  }, [section, query.isSuccess]);
   const anyDirty = draft.dirty || rulesDraft.dirty;
   useEffect(() => {
     setNavigationGuard(anyDirty ? () => true : null);
@@ -339,7 +328,7 @@ export function SettingsPage() {
           <div
             role="tablist"
             aria-label={t("settings.navAria")}
-            className="flex flex-row gap-1 overflow-x-auto lg:flex-col lg:overflow-visible"
+            className="grid grid-cols-2 gap-1 min-[510px]:grid-cols-3 lg:grid-cols-1"
           >
             {SETTINGS_SECTIONS.map((id, idx) => {
               const Icon = SECTION_ICONS[id];
@@ -368,7 +357,7 @@ export function SettingsPage() {
                   onClick={() => selectSection(id)}
                   onKeyDown={(ev) => onTabKeyDown(ev, idx)}
                   className={cn(
-                    "flex h-10 shrink-0 cursor-pointer items-center gap-2.5 rounded-item px-3 text-[13.5px] font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent lg:w-full",
+                    "flex min-h-10 min-w-0 cursor-pointer items-center gap-1.5 rounded-item px-2 py-1 text-left text-xs font-semibold sm:gap-2.5 sm:px-3 sm:text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent lg:w-full",
                     active
                       ? "bg-glaze-active-bg text-glaze-active-fg"
                       : "text-glaze-label hover:bg-glaze-soft hover:text-glaze-ink",
@@ -379,7 +368,7 @@ export function SettingsPage() {
                     weight={active ? "fill" : "duotone"}
                     aria-hidden="true"
                     className={cn(
-                      "shrink-0",
+                      "hidden shrink-0 min-[360px]:block",
                       active ? "text-glaze-active-icon" : "text-glaze-subtle",
                     )}
                   />
@@ -412,7 +401,13 @@ export function SettingsPage() {
         <div className="flex min-w-0 flex-col gap-4">
           <div role="tabpanel" id="settings-panel" aria-labelledby={`settings-tab-${section}`}>
             {section === "delivery" && (
-              <Tile size="f" tone="white" aria-labelledby="h-delivery" className="gap-5">
+              <Tile
+                render={<section />}
+                size="f"
+                tone="white"
+                aria-labelledby="h-delivery"
+                className="gap-5"
+              >
                 <SectionHeader
                   headingId="h-delivery"
                   title={t("settings.deliveryTitle")}
@@ -430,7 +425,7 @@ export function SettingsPage() {
                     </div>
                     <div className="max-w-full overflow-x-auto pb-0.5">
                       <SegmentedControl
-                        ariaLabel={t("settings.deliveryMode")}
+                        aria-label={t("settings.deliveryMode")}
                         size="sm"
                         value={d.immediateDelivery}
                         options={deliveryOptions}
@@ -485,7 +480,13 @@ export function SettingsPage() {
             {section === "tokens" && <ApiTokensCard />}
 
             {section === "system" && (
-              <Tile size="f" tone="white" aria-labelledby="h-system" className="gap-5">
+              <Tile
+                render={<section />}
+                size="f"
+                tone="white"
+                aria-labelledby="h-system"
+                className="gap-5"
+              >
                 <SectionHeader
                   headingId="h-system"
                   title={t("settings.systemTitle")}
@@ -543,7 +544,13 @@ export function SettingsPage() {
             )}
 
             {section === "preferences" && (
-              <Tile size="f" tone="white" aria-labelledby="h-preferences" className="gap-5">
+              <Tile
+                render={<section />}
+                size="f"
+                tone="white"
+                aria-labelledby="h-preferences"
+                className="gap-5"
+              >
                 <SectionHeader
                   headingId="h-preferences"
                   title={t("settings.preferencesTitle")}
@@ -558,8 +565,8 @@ export function SettingsPage() {
                     <div>
                       <SegmentedControl
                         size="sm"
-                        listClassName="max-sm:[&_button]:px-2"
-                        ariaLabel={t("settings.languageLabel")}
+                        className="max-sm:[&_button]:px-2"
+                        aria-label={t("settings.languageLabel")}
                         value={locale}
                         options={localeOptions}
                         onValueChange={setLocale}
@@ -574,11 +581,11 @@ export function SettingsPage() {
                     <div>
                       <SegmentedControl
                         size="sm"
-                        listClassName="max-sm:[&_button]:px-2"
-                        ariaLabel={t("settings.themeLabel")}
-                        value={theme.preference}
+                        className="max-sm:[&_button]:px-2"
+                        aria-label={t("settings.themeLabel")}
+                        value={theme.theme}
                         options={themeOptions}
-                        onValueChange={theme.setPreference}
+                        onValueChange={theme.setTheme}
                       />
                     </div>
                   </div>

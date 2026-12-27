@@ -19,8 +19,7 @@ export function AppShell({ page, children }: { page: Page; children: ReactNode }
     <ComposeProvider>
       <SidebarProvider
         variant="floating"
-        sidebarWidth="248px"
-        className="h-dvh min-h-0 overflow-hidden pb-0 sm:pb-0"
+        className="[--sidebar-width:248px] h-dvh min-h-0 overflow-hidden pb-0 sm:pb-0"
       >
         <a
           href="#main"

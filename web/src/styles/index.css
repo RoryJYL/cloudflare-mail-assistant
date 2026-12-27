@@ -1,0 +1,28 @@
+@import "./glaze.css";
+@import "./dashboard.css";
+@import "./mail-list.css";
+
+/* Dashboard roles use Glaze's theme-aware palette, including inside floating panels. */
+@theme inline {
+  --color-glaze-card: var(--glaze-n0);
+  --color-glaze-popup: var(--glaze-raised);
+  --color-glaze-soft: var(--glaze-n25);
+  --color-glaze-soft-hover: var(--glaze-n100);
+  --color-glaze-pill: var(--glaze-n50);
+  --color-glaze-line: var(--glaze-n100);
+  --color-glaze-divider: var(--glaze-n150);
+  --color-glaze-border: var(--glaze-n300);
+  --color-glaze-subtle: var(--glaze-n600);
+  --color-glaze-muted: var(--glaze-n600);
+  --color-glaze-label: var(--glaze-n700);
+  --color-glaze-ink: var(--glaze-n900);
+  --color-glaze-accent: var(--glaze-accent-500);
+  --color-glaze-active-bg: var(--glaze-accent-100);
+  --color-glaze-active-fg: var(--glaze-accent-900);
+  --color-glaze-active-icon: var(--glaze-accent-700);
+  --color-glaze-danger-bg: var(--glaze-coral-100);
+  --color-glaze-danger-fg: var(--glaze-coral-700);
+  --color-glaze-warn-bg: var(--glaze-peach-100);
+  --color-glaze-warn-fg: var(--glaze-peach-900);
+  --color-glaze-ok-fg: var(--glaze-mint-700);
+}

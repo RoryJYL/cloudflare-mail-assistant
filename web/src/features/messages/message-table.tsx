@@ -12,7 +12,6 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  TableRowHead,
 } from "@/components/ui/table";
 import { useDateFormat } from "@/lib/format";
 import { categoryHue, STORED_ACTION_STATUS, storedActionLabel } from "@/lib/labels";
@@ -56,14 +55,13 @@ export function MessageTable({
     <Table
       density="comfortable"
       stickyHeader
-      regionLabel={t("messages.tableAria")}
-      containerClassName="mail-list"
+      aria-label={t("messages.tableAria")}
       data-mailbox="inbox"
       className="min-w-[680px]"
     >
       <TableHeader>
         <TableRow>
-          <TableHead scope="col" sticky className="w-20 pr-0">
+          <TableHead scope="col" className="w-20 pr-0">
             <input
               ref={headerCheckRef}
               type="checkbox"
@@ -73,19 +71,13 @@ export function MessageTable({
               className="size-6 shrink-0 cursor-pointer accent-glaze-accent"
             />
           </TableHead>
-          <TableHead scope="col" sticky>
-            {t("messages.colMail")}
-          </TableHead>
-          <TableHead scope="col" sticky>
-            {t("messages.colCategory")}
-          </TableHead>
-          <TableHead scope="col" sticky>
-            {t("messages.colOutcome")}
-          </TableHead>
-          <TableHead scope="col" align="right" sticky>
+          <TableHead scope="col">{t("messages.colMail")}</TableHead>
+          <TableHead scope="col">{t("messages.colCategory")}</TableHead>
+          <TableHead scope="col">{t("messages.colOutcome")}</TableHead>
+          <TableHead scope="col" align="right">
             {t("messages.colTime")}
           </TableHead>
-          <TableHead scope="col" align="right" sticky className="w-11 pl-0">
+          <TableHead scope="col" align="right" className="w-11 pl-0">
             <span className="sr-only">{t("messages.delete")}</span>
           </TableHead>
         </TableRow>
@@ -110,10 +102,9 @@ export function MessageTable({
           return (
             <TableRow
               key={m.id}
-              interactive
-              selected={m.id === selectedId || checked}
+              data-state={m.id === selectedId || checked ? "selected" : undefined}
               onClick={() => onOpen(m.id)}
-              className="group"
+              className="group cursor-pointer"
             >
               <TableCell
                 className="w-20 pr-0"
@@ -146,7 +137,7 @@ export function MessageTable({
                 </div>
               </TableCell>
 
-              <TableRowHead className="max-w-[460px]">
+              <th scope="row" className="px-3.5 py-3 text-left font-normal max-w-[460px]">
                 <div className="flex items-center gap-1.5">
                   {unread && (
                     <span
@@ -225,7 +216,7 @@ export function MessageTable({
                     ))}
                   </div>
                 )}
-              </TableRowHead>
+              </th>
 
               <TableCell className="whitespace-nowrap">
                 {m.category ? (

@@ -11,7 +11,6 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  TableRowHead,
 } from "@/components/ui/table";
 import { useDateFormat } from "@/lib/format";
 
@@ -49,14 +48,13 @@ export function SentTable({
     <Table
       density="comfortable"
       stickyHeader
-      regionLabel={t("outbox.sentTableAria")}
-      containerClassName="mail-list"
+      aria-label={t("outbox.sentTableAria")}
       data-mailbox="sent"
       className="min-w-[640px]"
     >
       <TableHeader>
         <TableRow>
-          <TableHead scope="col" sticky className="w-20 pr-0">
+          <TableHead scope="col" className="w-20 pr-0">
             <input
               ref={headerCheckRef}
               type="checkbox"
@@ -66,16 +64,14 @@ export function SentTable({
               className="size-6 shrink-0 cursor-pointer accent-glaze-accent"
             />
           </TableHead>
-          <TableHead scope="col" sticky className="w-[220px]">
+          <TableHead scope="col" className="w-[220px]">
             {t("outbox.colRecipient")}
           </TableHead>
-          <TableHead scope="col" sticky>
-            {t("outbox.colSubject")}
-          </TableHead>
-          <TableHead scope="col" align="right" sticky className="w-[148px]">
+          <TableHead scope="col">{t("outbox.colSubject")}</TableHead>
+          <TableHead scope="col" align="right" className="w-[148px]">
             {t("outbox.colSentAt")}
           </TableHead>
-          <TableHead scope="col" align="right" sticky className="w-11 pl-0">
+          <TableHead scope="col" align="right" className="w-11 pl-0">
             <span className="sr-only">{t("messages.delete")}</span>
           </TableHead>
         </TableRow>
@@ -88,10 +84,9 @@ export function SentTable({
           return (
             <TableRow
               key={m.id}
-              interactive
-              selected={m.id === selectedId || checked}
+              data-state={m.id === selectedId || checked ? "selected" : undefined}
               onClick={() => onOpen(m.id)}
-              className="group"
+              className="group cursor-pointer"
             >
               <TableCell
                 className="w-20 pr-0"
@@ -133,7 +128,7 @@ export function SentTable({
                 </div>
               </TableCell>
 
-              <TableRowHead className="max-w-[480px]">
+              <th scope="row" className="px-3.5 py-3 text-left font-normal max-w-[480px]">
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
@@ -168,7 +163,7 @@ export function SentTable({
                     {m.snippet}
                   </p>
                 )}
-              </TableRowHead>
+              </th>
 
               <TableCell
                 align="right"

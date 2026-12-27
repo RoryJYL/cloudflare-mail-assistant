@@ -27,18 +27,17 @@ import {
   useMailboxMessage,
   useMessageBody,
   useMessageFeedback,
-  usePatchMessage,
   useThread,
 } from "@/api";
+import { Menu, type MenuItemConfig } from "@/components/action-menu";
+import { Dialog, Drawer } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
-import { Drawer } from "@/components/ui/drawer";
 import { HueTag } from "@/components/ui/hue-tag";
 import { Input } from "@/components/ui/input";
-import { Menu, type MenuItemConfig } from "@/components/ui/menu";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusPill } from "@/components/ui/status-pill";
 import { useToast } from "@/components/ui/toast";
+import { useMailAction } from "@/features/messages/use-mail-action";
 import { resolveLocale } from "@/i18n";
 import { formatPercent, useDateFormat } from "@/lib/format";
 import {
@@ -54,23 +53,7 @@ import { useCopy } from "@/lib/use-copy";
 import type { ComposeSeed } from "./compose-dialog";
 import { senderOf } from "./message-table";
 
-function computeSnoozeIso(preset: "tonight" | "tomorrow" | "nextWeek"): string {
-  const now = new Date();
-  const d = new Date(now);
-  if (preset === "tonight") {
-    d.setHours(20, 0, 0, 0);
-    if (d <= now) d.setDate(d.getDate() + 1);
-  } else if (preset === "tomorrow") {
-    d.setDate(d.getDate() + 1);
-    d.setHours(9, 0, 0, 0);
-  } else {
-    const day = d.getDay();
-    const diff = (8 - day) % 7 || 7;
-    d.setDate(d.getDate() + diff);
-    d.setHours(9, 0, 0, 0);
-  }
-  return d.toISOString();
-}
+import { snoozeOptions } from "./snooze";
 
 export function MessageDetail({
   id,
@@ -86,7 +69,7 @@ export function MessageDetail({
   const { t } = useTranslation();
   const toast = useToast();
   const query = useMailboxMessage(id);
-  const patch = usePatchMessage();
+  const patch = useMailAction();
   const batch = useBatchMessages();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -173,8 +156,6 @@ export function MessageDetail({
             onClose();
           }
         }}
-        side="right"
-        className="w-[calc(100vw-24px)] sm:w-[min(calc(100vw-24px),max(50vw,640px))]"
         title={title}
         description={
           query.data
@@ -268,58 +249,33 @@ export function MessageDetail({
 function DetailActionToolbar({ m, onReply }: { m: V1MessageDetailDto; onReply: () => void }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const patch = usePatchMessage();
+  const patch = useMailAction();
 
-  const snoozeItems: MenuItemConfig[] = [
-    {
-      id: "tonight",
-      label: t("mailbox.snooze.tonight"),
-      onSelect: () => {
-        patch.mutate(
-          { id: m.id, patch: { snoozedUntil: computeSnoozeIso("tonight") } },
-          { onSuccess: () => toast({ title: t("mailbox.snooze.saved"), status: "normal" }) },
-        );
+  const [clock, setClock] = useState(() => new Date());
+  function snooze(until: string | null) {
+    patch.mutate(
+      { id: m.id, patch: { snoozedUntil: until } },
+      {
+        onSuccess: () =>
+          toast({
+            title: t(until ? "mailbox.snooze.saved" : "mailbox.snooze.cleared"),
+            status: "normal",
+          }),
       },
-    },
-    {
-      id: "tomorrow",
-      label: t("mailbox.snooze.tomorrow"),
-      onSelect: () => {
-        patch.mutate(
-          { id: m.id, patch: { snoozedUntil: computeSnoozeIso("tomorrow") } },
-          { onSuccess: () => toast({ title: t("mailbox.snooze.saved"), status: "normal" }) },
-        );
-      },
-    },
-    {
-      id: "nextWeek",
-      label: t("mailbox.snooze.nextWeek"),
-      onSelect: () => {
-        patch.mutate(
-          { id: m.id, patch: { snoozedUntil: computeSnoozeIso("nextWeek") } },
-          { onSuccess: () => toast({ title: t("mailbox.snooze.saved"), status: "normal" }) },
-        );
-      },
-    },
-    ...(m.snoozedUntil
-      ? [
-          {
-            id: "clear",
-            label: t("mailbox.snooze.clear"),
-            separatorBefore: true,
-            onSelect: () => {
-              patch.mutate(
-                { id: m.id, patch: { snoozedUntil: null } },
-                {
-                  onSuccess: () => toast({ title: t("mailbox.snooze.cleared"), status: "normal" }),
-                },
-              );
-            },
-          },
-        ]
-      : []),
-  ];
-
+    );
+  }
+  const snoozeItems: MenuItemConfig[] = snoozeOptions(clock).map(({ preset, until }) => ({
+    id: preset,
+    label: t(`mailbox.snooze.${preset}`),
+    onSelect: () => snooze(until),
+  }));
+  if (m.snoozedUntil)
+    snoozeItems.push({
+      id: "clear",
+      label: t("mailbox.snooze.clear"),
+      separatorBefore: true,
+      onSelect: () => snooze(null),
+    });
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" variant="primary" size="sm" onClick={onReply}>
@@ -331,6 +287,7 @@ function DetailActionToolbar({ m, onReply }: { m: V1MessageDetailDto; onReply: (
         type="button"
         variant="secondary"
         size="sm"
+        disabled={patch.isPending}
         onClick={() => patch.mutate({ id: m.id, patch: { isStarred: !m.isStarred } })}
       >
         <Star
@@ -347,6 +304,7 @@ function DetailActionToolbar({ m, onReply }: { m: V1MessageDetailDto; onReply: (
           type="button"
           variant="secondary"
           size="sm"
+          disabled={patch.isPending}
           onClick={() => patch.mutate({ id: m.id, patch: { isRead: !m.isRead } })}
         >
           {m.isRead ? (
@@ -362,6 +320,7 @@ function DetailActionToolbar({ m, onReply }: { m: V1MessageDetailDto; onReply: (
         type="button"
         variant="secondary"
         size="sm"
+        disabled={patch.isPending}
         onClick={() => patch.mutate({ id: m.id, patch: { archived: !m.archivedAt } })}
       >
         <Archive size={14} weight="bold" aria-hidden="true" />
@@ -371,8 +330,9 @@ function DetailActionToolbar({ m, onReply }: { m: V1MessageDetailDto; onReply: (
       {m.direction === "inbound" && (
         <Menu
           items={snoozeItems}
+          onOpen={() => setClock(new Date())}
           trigger={
-            <Button type="button" variant="secondary" size="sm">
+            <Button type="button" variant="secondary" size="sm" disabled={patch.isPending}>
               <Clock size={14} weight="bold" aria-hidden="true" />
               {t("mailbox.snooze.label")}
             </Button>
@@ -875,7 +835,7 @@ function MailBodySection({
         hasHtml ? (
           <SegmentedControl
             size="sm"
-            ariaLabel={t("mailbox.body.sectionTitle")}
+            aria-label={t("mailbox.body.sectionTitle")}
             value={mode}
             options={[
               { value: "html", label: t("mailbox.body.tabHtml") },

@@ -7,8 +7,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { App } from "./app";
 import "./i18n";
-import "./styles/glaze.css";
-import "./styles/mail-list.css";
+import "./styles/index.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("缺少 #root 挂载点");

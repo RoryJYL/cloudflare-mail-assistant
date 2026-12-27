@@ -1,43 +1,72 @@
 import * as React from 'react'
 import { cn } from 'cn'
-import { HUE_PALETTES, type Hue } from '@/lib/tokens'
+import type { Hue } from '@/lib/tokens'
 
-export interface HueTagProps extends React.HTMLAttributes<HTMLSpanElement> {
+export interface HueTagProps extends React.ComponentProps<'span'> {
+  /** Color of the tag, unused by the neutral tone */
   hue?: Hue
+  /** soft light background with dark text, solid solid fill with white text, neutral gray background */
   tone?: 'soft' | 'solid' | 'neutral'
+  /** Padding and text size; md has larger text */
   size?: 'xs' | 'sm' | 'md'
 }
 
+const SOFT_CLASSES: Record<Hue, string> = {
+  sky: 'bg-glaze-sky-100 text-glaze-sky-700',
+  mint: 'bg-glaze-mint-100 text-glaze-mint-700',
+  peach: 'bg-glaze-peach-100 text-glaze-peach-700',
+  lilac: 'bg-glaze-lilac-100 text-glaze-lilac-700',
+  rose: 'bg-glaze-rose-100 text-glaze-rose-700',
+  lemon: 'bg-glaze-lemon-100 text-glaze-lemon-700',
+  aqua: 'bg-glaze-aqua-100 text-glaze-aqua-700',
+  periwinkle: 'bg-glaze-periwinkle-100 text-glaze-periwinkle-700',
+  accent: 'bg-glaze-accent-100 text-glaze-accent-700',
+  coral: 'bg-glaze-coral-100 text-glaze-coral-700',
+}
+
+const SOLID_CLASSES: Record<Hue, string> = {
+  sky: 'bg-glaze-sky-700',
+  mint: 'bg-glaze-mint-700',
+  peach: 'bg-glaze-peach-700',
+  lilac: 'bg-glaze-lilac-700',
+  rose: 'bg-glaze-rose-700',
+  lemon: 'bg-glaze-lemon-700',
+  aqua: 'bg-glaze-aqua-700',
+  periwinkle: 'bg-glaze-periwinkle-700',
+  accent: 'bg-glaze-accent-700',
+  coral: 'bg-glaze-coral-700',
+}
+
+const SIZE_CLASSES = {
+  xs: 'px-2 py-0.5 text-xs',
+  sm: 'px-2.5 py-0.5 text-xs',
+  md: 'px-3 py-1 text-sm',
+}
+
 export function HueTag({
-  hue = 'periwinkle',
+  hue = 'accent',
   tone = 'soft',
   size = 'md',
   className,
-  style,
   children,
   ...props
 }: HueTagProps) {
-  const palette = HUE_PALETTES[hue]
-  const colors =
-    tone === 'neutral'
-      ? { backgroundColor: 'var(--glaze-n50)', color: 'var(--glaze-n700)' }
-      : tone === 'solid'
-        ? { backgroundColor: palette[500], color: '#FFFFFF' }
-        : { backgroundColor: palette[100], color: palette[700] }
-
   return (
     <span
+      data-slot="hue-tag"
+      data-hue={hue}
+      data-tone={tone}
       className={cn(
-        'inline-flex items-center gap-1 rounded-full font-semibold whitespace-nowrap select-none',
-        size === 'xs' && 'px-2 py-0.5 text-[10px]',
-        size === 'sm' && 'px-2.5 py-0.5 text-[11px]',
-        size === 'md' && 'px-3 py-1 text-[12px]',
+        'inline-flex items-center gap-1 rounded-full font-medium whitespace-nowrap select-none',
+        SIZE_CLASSES[size],
+        tone === 'neutral' && 'bg-glaze-n50 text-glaze-n700',
+        tone === 'solid' && cn('text-glaze-on-inverse', SOLID_CLASSES[hue]),
+        tone === 'soft' && SOFT_CLASSES[hue],
         className,
       )}
-      style={{ ...colors, ...style }}
       {...props}
     >
-      {children}
+      {typeof children === 'string' ? <bdi>{children}</bdi> : children}
     </span>
   )
 }

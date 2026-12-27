@@ -1,12 +1,12 @@
-import { MagnifyingGlass, Paperclip, PencilSimpleLine, Trash, X } from "@phosphor-icons/react";
+import { Paperclip, PencilSimpleLine, Trash } from "@phosphor-icons/react";
 import type { DraftRecord } from "@server/domain/types";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteDraft, useDrafts } from "@/api";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
+import { Dialog } from "@/components/dialogs";
+import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -14,7 +14,6 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  TableRowHead,
 } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
 import { useDateFormat } from "@/lib/format";
@@ -75,7 +74,7 @@ export function DraftsSection({
         <div className="flex justify-end">
           <search className="w-full sm:max-w-[360px]">
             <form onSubmit={(e) => e.preventDefault()}>
-              <Input
+              <SearchInput
                 aria-label={t("outbox.draftSearchAria")}
                 name="draftQuery"
                 type="search"
@@ -85,21 +84,7 @@ export function DraftsSection({
                 placeholder={t("outbox.draftSearchPlaceholder")}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                leadingIcon={
-                  <MagnifyingGlass size={16} weight="bold" className="text-glaze-subtle" />
-                }
-                trailingElement={
-                  q ? (
-                    <button
-                      type="button"
-                      aria-label={t("messages.clearSearch")}
-                      onClick={() => setQ("")}
-                      className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-glaze-subtle hover:bg-glaze-line hover:text-glaze-ink"
-                    >
-                      <X size={13} weight="bold" />
-                    </button>
-                  ) : undefined
-                }
+                onClear={() => setQ("")}
               />
             </form>
           </search>
@@ -139,23 +124,20 @@ export function DraftsSection({
         <Table
           density="comfortable"
           stickyHeader
-          regionLabel={t("outbox.draftsTableAria")}
-          containerClassName="mail-list"
+          aria-label={t("outbox.draftsTableAria")}
           data-mailbox="draft"
           className="min-w-[620px]"
         >
           <TableHeader>
             <TableRow>
-              <TableHead scope="col" sticky className="w-[220px]">
+              <TableHead scope="col" className="w-[220px]">
                 {t("outbox.colRecipient")}
               </TableHead>
-              <TableHead scope="col" sticky>
-                {t("outbox.colDraft")}
-              </TableHead>
-              <TableHead scope="col" align="right" sticky className="w-[148px]">
+              <TableHead scope="col">{t("outbox.colDraft")}</TableHead>
+              <TableHead scope="col" align="right" className="w-[148px]">
                 {t("outbox.colUpdatedAt")}
               </TableHead>
-              <TableHead scope="col" align="right" sticky className="w-[152px]">
+              <TableHead scope="col" align="right" className="w-[152px]">
                 <span className="sr-only">{t("outbox.colActions")}</span>
               </TableHead>
             </TableRow>
@@ -165,7 +147,11 @@ export function DraftsSection({
               const subject = d.subject || t("common.noSubject");
               const toText = d.to.map((a) => a.name || a.address).join(", ");
               return (
-                <TableRow key={d.id} interactive onClick={() => onEditDraft(d)} className="group">
+                <TableRow
+                  key={d.id}
+                  onClick={() => onEditDraft(d)}
+                  className="group cursor-pointer"
+                >
                   <TableCell className="max-w-[220px]">
                     {toText ? (
                       <div
@@ -181,7 +167,7 @@ export function DraftsSection({
                     )}
                   </TableCell>
 
-                  <TableRowHead className="max-w-[460px]">
+                  <th scope="row" className="px-3.5 py-3 text-left font-normal max-w-[460px]">
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -206,7 +192,7 @@ export function DraftsSection({
                         {d.textBody}
                       </p>
                     )}
-                  </TableRowHead>
+                  </th>
 
                   <TableCell
                     align="right"

@@ -2,8 +2,8 @@ import { CaretUpDown, ShieldCheck, SignOut } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useTranslation } from "react-i18next";
 import { useMe } from "@/api";
-import { Avatar } from "@/components/ui/avatar";
-import { Menu } from "@/components/ui/menu";
+import { Menu } from "@/components/action-menu";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
 export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
@@ -44,7 +44,9 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
         >
           <span className="sr-only">{t("header.accountMenu")} </span>
           <span aria-hidden="true">
-            <Avatar fallback={initial} hue="periwinkle" size="sm" />
+            <Avatar hue="periwinkle" size="sm">
+              <AvatarFallback>{initial}</AvatarFallback>
+            </Avatar>
           </span>
           {!compact && (
             <>

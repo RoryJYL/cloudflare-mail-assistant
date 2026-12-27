@@ -1,12 +1,12 @@
 import { Moon, Sun } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
+import { Tooltip } from "@/components/hint";
 import { Button } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
 import { useTheme } from "@/lib/theme";
 
 export function ThemeToggle() {
   const { t } = useTranslation();
-  const { resolved, preference, toggle } = useTheme();
+  const { resolvedTheme: resolved, theme: preference, toggleTheme: toggle } = useTheme();
   const isDark = resolved === "dark";
   const nextLabel = isDark ? t("header.themeToLight") : t("header.themeToDark");
   const tip =

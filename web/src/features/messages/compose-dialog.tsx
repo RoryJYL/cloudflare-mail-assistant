@@ -17,9 +17,8 @@ import {
   useUpdateDraft,
   useUploadAttachment,
 } from "@/api";
-import { AlertDialog } from "@/components/ui/alert-dialog";
+import { AlertDialog, Dialog } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -496,7 +495,8 @@ export function ComposeDialog({
             <Textarea
               id={`${formId}-body`}
               name="body"
-              rows={7}
+              rows={6}
+              className="max-sm:h-28"
               value={textBody}
               placeholder={t("mailbox.compose.bodyPlaceholder")}
               onChange={(e) => {
@@ -550,7 +550,7 @@ export function ComposeDialog({
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-[410px]:flex-col max-[410px]:items-stretch">
               <label htmlFor={`${formId}-polish`} className="sr-only">
                 {t("mailbox.compose.polishTitle")}
               </label>
@@ -645,7 +645,7 @@ export function ComposeDialog({
               </Button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&_button]:flex-1 max-sm:[&_button]:px-2">
               <Button
                 type="button"
                 variant="secondary"

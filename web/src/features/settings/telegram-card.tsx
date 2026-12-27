@@ -3,9 +3,9 @@ import type { Settings } from "@server/policy/schema";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useTelegramChats, useTelegramStatus, useTelegramTest } from "@/api";
+import { Checkbox } from "@/components/controls";
 import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Tile } from "@/components/ui/tile";
 import { useToast } from "@/components/ui/toast";
@@ -28,7 +28,13 @@ export function TelegramCard({ settings, onChange, headerMeta }: TelegramCardPro
   const ready = Boolean(s?.bot && s.chatId && !s.issue);
 
   return (
-    <Tile size="f" tone="white" aria-labelledby="h-telegram" className="justify-start gap-5">
+    <Tile
+      render={<section />}
+      size="f"
+      tone="white"
+      aria-labelledby="h-telegram"
+      className="justify-start gap-5"
+    >
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <h2

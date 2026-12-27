@@ -3,10 +3,10 @@ import type { RangeKey } from "@server/dashboard/contract";
 import { cn } from "cn";
 import { useTranslation } from "react-i18next";
 import { usePageRefresh } from "@/api";
+import { Tooltip } from "@/components/hint";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
-import { SidebarTrigger } from "@/components/ui/sidebar";
-import { Tooltip } from "@/components/ui/tooltip";
+import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { useCompose } from "@/features/messages/compose-context";
 import { type Page, useViewState } from "@/lib/url-state";
 import { LanguageSwitcher } from "./language-switcher";
@@ -15,6 +15,7 @@ import { UserMenu } from "./user-menu";
 
 export function Header({ page }: { page: Page }) {
   const { t } = useTranslation();
+  const { isMobile, open, openMobile } = useSidebar();
   const [view, setView] = useViewState();
   const { openCompose } = useCompose();
   // The messages/sent pages use mailbox URL state (view/filters), not the overview range:
@@ -34,11 +35,16 @@ export function Header({ page }: { page: Page }) {
     <header
       className={cn(
         "grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-tile bg-glaze-card px-3 py-2 sm:flex sm:flex-wrap sm:justify-between sm:px-5 sm:py-3",
-        !showRangeControl && "min-[400px]:flex min-[400px]:justify-between",
+        !showRangeControl && "min-[480px]:flex min-[480px]:justify-between",
       )}
     >
       <div className="flex min-w-0 items-center gap-2.5">
-        <SidebarTrigger />
+        <SidebarTrigger
+          aria-expanded={isMobile ? openMobile : open}
+          aria-label={
+            isMobile ? t("header.openNav") : open ? t("header.collapse") : t("header.expand")
+          }
+        />
         <h1 className="m-0 truncate font-glaze-display text-[19px] leading-tight font-extrabold tracking-[-0.02em] text-glaze-ink sm:text-[21px]">
           {t(`nav.${page}`)}
         </h1>
@@ -47,7 +53,7 @@ export function Header({ page }: { page: Page }) {
       <div
         className={cn(
           "flex items-center justify-end gap-1.5 sm:order-last sm:gap-2",
-          !showRangeControl && "min-[400px]:order-last",
+          !showRangeControl && "min-[480px]:order-last",
         )}
       >
         <LanguageSwitcher />
@@ -57,8 +63,8 @@ export function Header({ page }: { page: Page }) {
       <div
         className={cn(
           "col-span-2 flex items-center justify-between gap-1 sm:ml-auto sm:justify-end sm:gap-2",
-          !showRangeControl && "min-[400px]:ml-auto min-[400px]:justify-end",
-          !showRefresh && "lg:hidden",
+          !showRangeControl && "min-[480px]:ml-auto min-[480px]:justify-end",
+          !showRefresh && "max-[480px]:hidden lg:hidden",
         )}
       >
         <Button
@@ -69,19 +75,19 @@ export function Header({ page }: { page: Page }) {
           onClick={() => openCompose({})}
           className={cn(
             "h-9 w-9 lg:hidden",
-            !showRangeControl && "max-[400px]:w-auto max-[400px]:px-3",
+            !showRangeControl && showRefresh && "max-[480px]:w-auto max-[480px]:px-3",
           )}
         >
           <PencilSimpleLine size={16} weight="bold" aria-hidden="true" />
-          {!showRangeControl && (
-            <span className="ml-1 text-xs min-[400px]:hidden">{t("mailbox.composeBtn")}</span>
+          {!showRangeControl && showRefresh && (
+            <span className="ml-1 text-xs min-[480px]:hidden">{t("mailbox.composeBtn")}</span>
           )}
         </Button>
         {showRefresh && (
           <>
             {showRangeControl && (
               <SegmentedControl
-                ariaLabel={t("common.rangeAria")}
+                aria-label={t("common.rangeAria")}
                 size="sm"
                 value={view.range}
                 options={rangeOptions}

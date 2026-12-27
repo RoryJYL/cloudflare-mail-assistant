@@ -1,214 +1,146 @@
-import { cn } from "cn";
-import * as React from "react";
+import * as React from 'react'
+import { cn } from 'cn'
 
-export type TableDensity = "compact" | "comfortable" | "spacious";
+export type TableDensity = 'compact' | 'comfortable' | 'spacious'
 
-const DENSITY_CELL_PADDING: Record<TableDensity, string> = {
-  compact: "py-2 px-3",
-  comfortable: "py-3 px-3.5",
-  spacious: "py-4 px-4",
-};
-
-const DENSITY_HEAD_PADDING: Record<TableDensity, string> = {
-  compact: "py-2 px-3",
-  comfortable: "py-2.5 px-3.5",
-  spacious: "py-3 px-4",
-};
-
-const TableDensityContext = React.createContext<TableDensity>("comfortable");
-
-export interface TableProps extends React.TableHTMLAttributes<HTMLTableElement> {
-  density?: TableDensity;
-  stickyHeader?: boolean;
-  containerClassName?: string;
-  regionLabel?: string;
+export interface TableProps extends React.ComponentProps<'table'> {
+  /** Row height */
+  density?: TableDensity
+  /** Sticky header; the outer scroll container is 540px max height by default, change it with `[&_[data-slot=table-container]]:max-h-80` */
+  stickyHeader?: boolean
 }
 
-export const Table = React.forwardRef<HTMLTableElement, TableProps>(function Table(
-  {
-    density = "comfortable",
-    stickyHeader = false,
-    containerClassName,
-    regionLabel,
-    className,
-    ...props
-  },
-  ref,
-) {
+const DENSITY_CELL_PADDING: Record<TableDensity, string> = {
+  compact: 'py-2 px-3',
+  comfortable: 'py-3 px-3.5',
+  spacious: 'py-4 px-4',
+}
+
+const DENSITY_HEAD_PADDING: Record<TableDensity, string> = {
+  compact: 'py-2 px-3',
+  comfortable: 'py-2.5 px-3.5',
+  spacious: 'py-3 px-4',
+}
+
+const TableContext = React.createContext<{ density: TableDensity; stickyHeader: boolean }>({
+  density: 'comfortable',
+  stickyHeader: false,
+})
+
+/** The table itself, wrapped in a horizontal scroll container (`data-slot="table-container"`). */
+export function Table({
+  density = 'comfortable',
+  stickyHeader = false,
+  className,
+  ...props
+}: TableProps) {
+  const context = React.useMemo(() => ({ density, stickyHeader }), [density, stickyHeader])
   return (
-    <TableDensityContext.Provider value={density}>
+    <TableContext.Provider value={context}>
       <div
-        tabIndex={regionLabel ? 0 : undefined}
-        role={regionLabel ? "region" : undefined}
-        aria-label={regionLabel}
-        className={cn(
-          "w-full overflow-x-auto rounded-inner outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent",
-          stickyHeader && "max-h-[580px] overflow-y-auto",
-          containerClassName,
-        )}
+        data-slot="table-container"
+        className={cn('w-full overflow-x-auto', stickyHeader && 'max-h-[540px] overflow-y-auto')}
       >
         <table
-          ref={ref}
+          data-slot="table"
           data-density={density}
           className={cn(
-            "w-full border-separate border-spacing-0 text-left text-[13.5px] text-glaze-ink tabular-nums",
+            'w-full border-collapse text-start text-sm text-glaze-n900 tabular-nums',
             className,
           )}
           {...props}
         />
       </div>
-    </TableDensityContext.Provider>
-  );
-});
-
-export interface TableHeaderProps extends React.HTMLAttributes<HTMLTableSectionElement> {}
-
-export const TableHeader = React.forwardRef<HTMLTableSectionElement, TableHeaderProps>(
-  function TableHeader({ className, ...props }, ref) {
-    return (
-      <thead
-        ref={ref}
-        className={cn(
-          "text-[12px] font-semibold text-glaze-muted [&_tr]:hover:bg-transparent",
-          className,
-        )}
-        {...props}
-      />
-    );
-  },
-);
-
-export interface TableBodyProps extends React.HTMLAttributes<HTMLTableSectionElement> {}
-
-export const TableBody = React.forwardRef<HTMLTableSectionElement, TableBodyProps>(
-  function TableBody({ className, ...props }, ref) {
-    return (
-      <tbody
-        ref={ref}
-        className={cn("[&_tr:not(:last-child)_td]:border-b [&_tr:not(:last-child)_td]:border-glaze-divider [&_tr:not(:last-child)_th]:border-b [&_tr:not(:last-child)_th]:border-glaze-divider", className)}
-        {...props}
-      />
-    );
-  },
-);
-
-export interface TableFooterProps extends React.HTMLAttributes<HTMLTableSectionElement> {}
-
-export const TableFooter = React.forwardRef<HTMLTableSectionElement, TableFooterProps>(
-  function TableFooter({ className, ...props }, ref) {
-    return (
-      <tfoot
-        ref={ref}
-        className={cn(
-          "border-t border-glaze-line bg-glaze-soft/70 font-semibold text-glaze-ink [&_tr]:hover:bg-transparent",
-          className,
-        )}
-        {...props}
-      />
-    );
-  },
-);
-
-export interface TableRowProps extends React.HTMLAttributes<HTMLTableRowElement> {
-  selected?: boolean;
-  interactive?: boolean;
+    </TableContext.Provider>
+  )
 }
 
-export const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(function TableRow(
-  { selected = false, interactive = false, className, ...props },
-  ref,
-) {
+export function TableHeader({ className, ...props }: React.ComponentProps<'thead'>) {
+  return (
+    <thead
+      data-slot="table-header"
+      className={cn(
+        'text-xs font-medium text-glaze-n600 [&_tr]:hover:bg-transparent',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+export function TableBody({ className, ...props }: React.ComponentProps<'tbody'>) {
+  return (
+    <tbody
+      data-slot="table-body"
+      className={cn('divide-y divide-glaze-n50', className)}
+      {...props}
+    />
+  )
+}
+
+export function TableFooter({ className, ...props }: React.ComponentProps<'tfoot'>) {
+  return (
+    <tfoot
+      data-slot="table-footer"
+      className={cn(
+        'border-t border-glaze-n100 bg-glaze-n25/70 font-semibold text-glaze-n900 [&_tr]:hover:bg-transparent',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+/** Pass `data-state="selected"` for selected rows. */
+export function TableRow({ className, ...props }: React.ComponentProps<'tr'>) {
   return (
     <tr
-      ref={ref}
-      data-selected={selected ? "" : undefined}
+      data-slot="table-row"
       className={cn(
-        "transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)]",
-        selected ? "bg-glaze-active-bg hover:bg-glaze-active-bg" : "hover:bg-glaze-soft/85",
-        interactive && "cursor-pointer",
+        'transition-colors duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:bg-glaze-n25/85',
+        'data-[state=selected]:bg-glaze-accent-50/85 data-[state=selected]:hover:bg-glaze-accent-50',
         className,
       )}
       {...props}
     />
-  );
-});
-
-export interface TableHeadProps extends React.ThHTMLAttributes<HTMLTableCellElement> {
-  align?: "left" | "center" | "right";
-  sticky?: boolean;
+  )
 }
 
-export const TableHead = React.forwardRef<HTMLTableCellElement, TableHeadProps>(function TableHead(
-  { align = "left", sticky = false, className, ...props },
-  ref,
-) {
-  const density = React.useContext(TableDensityContext);
+export function TableHead({ className, ...props }: React.ComponentProps<'th'>) {
+  const { density, stickyHeader } = React.useContext(TableContext)
   return (
     <th
-      ref={ref}
+      data-slot="table-head"
       className={cn(
-        "border-b border-glaze-divider font-semibold whitespace-nowrap text-glaze-muted select-none",
+        'border-b border-glaze-n150 text-start font-medium whitespace-nowrap text-glaze-n600 select-none',
         DENSITY_HEAD_PADDING[density],
-        align === "center" && "text-center",
-        align === "right" && "text-right",
-        sticky && "sticky top-0 z-10 bg-glaze-card",
+        stickyHeader && 'sticky top-0 z-10 bg-glaze-n0',
         className,
       )}
       {...props}
     />
-  );
-});
-
-export interface TableRowHeadProps extends React.ThHTMLAttributes<HTMLTableCellElement> {}
-
-export const TableRowHead = React.forwardRef<HTMLTableCellElement, TableRowHeadProps>(
-  function TableRowHead({ className, ...props }, ref) {
-    const density = React.useContext(TableDensityContext);
-    return (
-      <th
-        ref={ref}
-        scope="row"
-        className={cn(
-          "align-middle font-normal text-glaze-ink",
-          DENSITY_CELL_PADDING[density],
-          className,
-        )}
-        {...props}
-      />
-    );
-  },
-);
-
-export interface TableCellProps extends React.TdHTMLAttributes<HTMLTableCellElement> {
-  align?: "left" | "center" | "right";
+  )
 }
 
-export const TableCell = React.forwardRef<HTMLTableCellElement, TableCellProps>(function TableCell(
-  { align = "left", className, ...props },
-  ref,
-) {
-  const density = React.useContext(TableDensityContext);
+export function TableCell({ className, children, ...props }: React.ComponentProps<'td'>) {
+  const { density } = React.useContext(TableContext)
   return (
     <td
-      ref={ref}
-      className={cn(
-        "align-middle text-glaze-ink",
-        DENSITY_CELL_PADDING[density],
-        align === "center" && "text-center",
-        align === "right" && "text-right",
-        className,
-      )}
+      data-slot="table-cell"
+      className={cn('align-middle text-glaze-n900', DENSITY_CELL_PADDING[density], className)}
+      {...props}
+    >
+      {typeof children === 'string' ? <bdi>{children}</bdi> : children}
+    </td>
+  )
+}
+
+export function TableCaption({ className, ...props }: React.ComponentProps<'caption'>) {
+  return (
+    <caption
+      data-slot="table-caption"
+      className={cn('mt-3 text-xs text-glaze-n600', className)}
       {...props}
     />
-  );
-});
-
-export interface TableCaptionProps extends React.HTMLAttributes<HTMLTableCaptionElement> {}
-
-export const TableCaption = React.forwardRef<HTMLTableCaptionElement, TableCaptionProps>(
-  function TableCaption({ className, ...props }, ref) {
-    return (
-      <caption ref={ref} className={cn("mt-3 text-[12px] text-glaze-subtle", className)} {...props} />
-    );
-  },
-);
+  )
+}

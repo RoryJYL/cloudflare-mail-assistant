@@ -33,11 +33,11 @@ export function GlancePage() {
 
   const [selectedMessageId, setSelectedMessageId] = useState("");
   const [mobileTab, setMobileTab] = useState<MobileTab>("report");
-  const [pendingHours, setPendingHours] = useState<number | null>(null);
+  const [selectedHours, setSelectedHours] = useState<number | null>(null);
   const [lowExpanded, setLowExpanded] = useState(false);
 
   const data = glance.data;
-  const effectiveHours = pendingHours ?? data?.state.windowHours ?? 24;
+  const effectiveHours = selectedHours ?? data?.state.windowHours ?? data?.config.windowHours ?? 24;
   const isRunning = data?.state.status === "running" || refreshing;
 
   const rangeOptions: SegmentedOption<string>[] = useMemo(() => {
@@ -51,7 +51,7 @@ export function GlancePage() {
   const handleRefresh = useCallback(
     async (windowHours: number) => {
       if (isRunning || client.isMutating({ mutationKey: glanceKeys.refresh() })) return;
-      setPendingHours(windowHours);
+      setSelectedHours(windowHours);
       try {
         const result = await refresh.mutateAsync({ windowHours });
         if (result.state.status === "ready" && result.state.windowHours === windowHours) {
@@ -64,8 +64,6 @@ export function GlancePage() {
           }),
           status: "error",
         });
-      } finally {
-        setPendingHours(null);
       }
     },
     [client, isRunning, refresh, t, toast],
@@ -140,14 +138,14 @@ export function GlancePage() {
           className={cn("max-w-full overflow-x-auto pb-0.5", isRunning && "opacity-60")}
         >
           <SegmentedControl
-            ariaLabel={t("glance.windowSelectAria")}
+            aria-label={t("glance.windowSelectAria")}
             size="sm"
             value={String(effectiveHours)}
             options={rangeOptions}
             onValueChange={(v) => {
               const nextHours = Number(v);
               if (isRunning || nextHours === effectiveHours) return;
-              void handleRefresh(nextHours);
+              setSelectedHours(nextHours);
             }}
           />
         </div>
@@ -161,7 +159,7 @@ export function GlancePage() {
 
           <Button
             type="button"
-            variant="secondary"
+            variant="primary"
             size="sm"
             aria-live="polite"
             disabled={isRunning}
@@ -193,6 +191,13 @@ export function GlancePage() {
         </div>
       </div>
 
+      {(state.report || state.status === "ready") &&
+        effectiveHours !== state.windowHours &&
+        !isRunning && (
+          <p role="status" className="m-0 text-sm text-glaze-n700">
+            {t("glance.rangeHint", { range: formatGlanceRange(state.windowHours, t) })}
+          </p>
+        )}
       {!loadError && !isRunning && state.status === "error" && (
         <AlertBannerCard
           tone="coral"
@@ -211,7 +216,7 @@ export function GlancePage() {
         <>
           <div className="lg:hidden">
             <SegmentedControl
-              ariaLabel={t("glance.mobileSwitchAria")}
+              aria-label={t("glance.mobileSwitchAria")}
               size="sm"
               value={mobileTab}
               options={mobileTabs}
@@ -246,14 +251,6 @@ export function GlancePage() {
               <p className="m-0 text-[14.5px] font-semibold text-glaze-ink">
                 {t("glance.idleTitle")}
               </p>
-              <Button
-                type="button"
-                variant="primary"
-                size="sm"
-                onClick={() => void handleRefresh(effectiveHours)}
-              >
-                {t("glance.runNowBtn")}
-              </Button>
             </Tile>
           ) : (
             state.status === "ready" &&

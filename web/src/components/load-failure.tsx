@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
+import { Dialog } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 
 // An open tab can reference an old chunk after deployment. Keep navigation
 // and unrelated unsaved forms mounted, and let the user decide when to reload.

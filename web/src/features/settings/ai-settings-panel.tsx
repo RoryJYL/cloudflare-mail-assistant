@@ -5,13 +5,12 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
+import { Checkbox, NumberField } from "@/components/controls";
 import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Fieldset, FieldsetLegend } from "@/components/ui/fieldset";
+import { FieldLegend, FieldSet } from "@/components/ui/fieldset";
 import { Input } from "@/components/ui/input";
-import { NumberField } from "@/components/ui/number-field";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
@@ -74,7 +73,13 @@ export function AiSettingsPanel({
 
   return (
     <>
-      <Tile size="f" tone="white" aria-labelledby="h-ai-settings" className="gap-5">
+      <Tile
+        render={<section />}
+        size="f"
+        tone="white"
+        aria-labelledby="h-ai-settings"
+        className="gap-5"
+      >
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
             <h2
@@ -96,7 +101,7 @@ export function AiSettingsPanel({
 
         <div className="max-w-full overflow-x-auto pb-0.5">
           <SegmentedControl
-            ariaLabel={t("rules.tabsAria")}
+            aria-label={t("rules.tabsAria")}
             size="sm"
             value={tab}
             options={tabs}
@@ -115,7 +120,7 @@ export function AiSettingsPanel({
               </div>
               <div className="max-w-full overflow-x-auto pb-0.5">
                 <SegmentedControl
-                  ariaLabel={t("settings.classifierMode")}
+                  aria-label={t("settings.classifierMode")}
                   value={settings.classifierMode}
                   options={modeOptions}
                   onValueChange={(v) => onSettingsChange("classifierMode", v)}
@@ -458,11 +463,11 @@ export function AiSettingsPanel({
                     </div>
                   </div>
 
-                  <Fieldset>
-                    <FieldsetLegend className="flex items-center gap-1.5">
+                  <FieldSet>
+                    <FieldLegend className="flex items-center gap-1.5">
                       <span>{t("rules.overridesTitle")}</span>
                       <InfoTip>{t("rules.overridesTip")}</InfoTip>
-                    </FieldsetLegend>
+                    </FieldLegend>
                     <div className="flex flex-col gap-3">
                       <Checkbox
                         checked={r.forwardVerification}
@@ -487,7 +492,7 @@ export function AiSettingsPanel({
                         label={t("rules.reviewHigh")}
                       />
                     </div>
-                  </Fieldset>
+                  </FieldSet>
                 </div>
               )}
             </>

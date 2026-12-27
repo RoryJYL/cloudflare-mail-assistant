@@ -1,90 +1,148 @@
-import { useTranslation } from 'react-i18next'
 import * as React from 'react'
+import { useDirection } from '@base-ui/react/direction-provider'
 import { Drawer as BaseDrawer } from '@base-ui/react/drawer'
-import { X } from '@phosphor-icons/react'
+import { XIcon } from '@phosphor-icons/react'
 import { cn } from 'cn'
 import { PRESS_CLASS } from '@/lib/motion'
 
-export interface DrawerProps {
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-  trigger?: React.ReactElement
-  title: React.ReactNode
-  description?: React.ReactNode
-  side?: 'right' | 'bottom'
-  children?: React.ReactNode
-  footer?: React.ReactNode
-  className?: string
+export interface DrawerProps extends React.ComponentProps<typeof BaseDrawer.Root> {}
+
+/** Root; `swipeDirection` sets the slide direction, from the right by default. */
+export function Drawer(props: DrawerProps) {
+  return <BaseDrawer.Root swipeDirection="right" {...props} />
 }
 
-export function Drawer({
-  open,
-  onOpenChange,
-  trigger,
-  title,
-  description,
-  side = 'right',
-  children,
-  footer,
+export function DrawerTrigger(props: React.ComponentProps<typeof BaseDrawer.Trigger>) {
+  return <BaseDrawer.Trigger data-slot="drawer-trigger" {...props} />
+}
+
+export function DrawerClose(props: React.ComponentProps<typeof BaseDrawer.Close>) {
+  return <BaseDrawer.Close data-slot="drawer-close" {...props} />
+}
+
+export function DrawerPortal(props: React.ComponentProps<typeof BaseDrawer.Portal>) {
+  return <BaseDrawer.Portal dir={useDirection()} data-slot="drawer-portal" {...props} />
+}
+
+export function DrawerOverlay({
   className,
-}: DrawerProps) {
-  const { t } = useTranslation()
-  const isRight = side === 'right'
+  ...props
+}: React.ComponentProps<typeof BaseDrawer.Backdrop>) {
   return (
-    <BaseDrawer.Root
-      open={open}
-      onOpenChange={onOpenChange}
-      swipeDirection={isRight ? 'right' : 'down'}
-    >
-      {trigger && <BaseDrawer.Trigger render={trigger} />}
-      <BaseDrawer.Portal>
-        <BaseDrawer.Backdrop className="glaze-drawer-backdrop fixed inset-0 z-50" />
-        <BaseDrawer.Viewport className="fixed inset-0 z-50 flex">
-          <BaseDrawer.Popup
-            data-side={side}
-            className={cn(
-              'glaze-drawer-popup fixed flex flex-col border border-glaze-line/60 bg-glaze-popup outline-none',
-              isRight
-                ? 'top-3 right-3 bottom-3 w-[min(420px,calc(100vw-24px))] rounded-tile'
-                : 'right-3 bottom-3 left-3 mx-auto max-h-[82vh] max-w-160 rounded-tile',
-              className,
-            )}
-          >
-            {!isRight && (
-              <div className="mx-auto mt-3 h-1.5 w-10 rounded-full bg-glaze-line" />
-            )}
-            <div className="flex items-start justify-between gap-3 px-4 pt-5 pb-4 sm:px-6">
-              <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
-                <BaseDrawer.Title className="max-h-[18dvh] overflow-y-auto font-glaze-display text-[20px] font-extrabold text-glaze-ink">
-                  {title}
-                </BaseDrawer.Title>
-                {description && (
-                  <BaseDrawer.Description className="max-h-[12dvh] overflow-y-auto text-[13px] text-glaze-muted">
-                    {description}
-                  </BaseDrawer.Description>
-                )}
-              </div>
-              <BaseDrawer.Close
-                aria-label={t('common.close')}
-                className={cn(
-                  'inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-glaze-pill text-glaze-label hover:bg-glaze-line hover:text-glaze-ink',
-                  PRESS_CLASS,
-                )}
-              >
-                <X size={16} weight="bold" />
-              </BaseDrawer.Close>
-            </div>
-            <BaseDrawer.Content className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 sm:px-6">
-              {children}
-            </BaseDrawer.Content>
-            {footer && (
-              <div className="flex items-center justify-end gap-2 border-t border-glaze-divider px-4 py-4 sm:px-6">
-                {footer}
-              </div>
-            )}
-          </BaseDrawer.Popup>
-        </BaseDrawer.Viewport>
-      </BaseDrawer.Portal>
-    </BaseDrawer.Root>
+    <BaseDrawer.Backdrop
+      data-slot="drawer-overlay"
+      className={cn('glaze-drawer-backdrop fixed inset-0 z-50 bg-glaze-scrim', className)}
+      {...props}
+    />
+  )
+}
+
+export interface DrawerContentProps extends React.ComponentProps<typeof BaseDrawer.Popup> {
+  /** Close button in the top-right corner */
+  showCloseButton?: boolean
+}
+
+/** The panel. Position and default size come from `glaze-drawer-popup` per slide direction; `className` can override them directly. */
+export function DrawerContent({
+  className,
+  children,
+  showCloseButton = true,
+  ...props
+}: DrawerContentProps) {
+  return (
+    <DrawerPortal>
+      <DrawerOverlay />
+      <BaseDrawer.Viewport data-slot="drawer-viewport" className="fixed inset-0 z-50 flex">
+        <BaseDrawer.Popup
+          data-slot="drawer-content"
+          className={cn(
+            'glaze-drawer-popup fixed flex flex-col rounded-tile bg-glaze-n0 shadow-glaze-modal outline-none',
+            className,
+          )}
+          {...props}
+        >
+          <div
+            data-slot="drawer-handle"
+            aria-hidden
+            className="mx-auto mt-3 hidden h-1.5 w-10 shrink-0 rounded-full bg-glaze-n100 in-data-[swipe-direction=down]:block"
+          />
+          {children}
+          {showCloseButton && (
+            <DrawerClose
+              aria-label="Close"
+              className={cn(
+                'glaze-hit-area absolute top-5 end-6 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-glaze-n50 text-glaze-n700 hover:bg-glaze-n100 hover:text-glaze-n900 in-data-[swipe-direction=down]:top-9.5',
+                PRESS_CLASS,
+              )}
+            >
+              <XIcon size={16} weight="bold" />
+            </DrawerClose>
+          )}
+        </BaseDrawer.Popup>
+      </BaseDrawer.Viewport>
+    </DrawerPortal>
+  )
+}
+
+export function DrawerHeader({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="drawer-header"
+      className={cn('flex flex-col gap-1 px-6 pt-5 pe-16 pb-4', className)}
+      {...props}
+    />
+  )
+}
+
+export function DrawerTitle({
+  className,
+  ...props
+}: React.ComponentProps<typeof BaseDrawer.Title>) {
+  return (
+    <BaseDrawer.Title
+      data-slot="drawer-title"
+      className={cn('font-glaze-display text-xl font-semibold text-glaze-n900', className)}
+      {...props}
+    />
+  )
+}
+
+export function DrawerDescription({
+  className,
+  ...props
+}: React.ComponentProps<typeof BaseDrawer.Description>) {
+  return (
+    <BaseDrawer.Description
+      data-slot="drawer-description"
+      className={cn('text-sm text-glaze-n600', className)}
+      {...props}
+    />
+  )
+}
+
+/** Scrollable body; dragging here doesn't trigger swipe-to-close. */
+export function DrawerBody({
+  className,
+  ...props
+}: React.ComponentProps<typeof BaseDrawer.Content>) {
+  return (
+    <BaseDrawer.Content
+      data-slot="drawer-body"
+      className={cn('flex-1 overflow-y-auto px-6 pb-6', className)}
+      {...props}
+    />
+  )
+}
+
+export function DrawerFooter({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="drawer-footer"
+      className={cn(
+        'flex items-center justify-end gap-2 border-t border-glaze-n150 px-6 py-4',
+        className,
+      )}
+      {...props}
+    />
   )
 }

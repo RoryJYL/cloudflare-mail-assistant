@@ -2,13 +2,15 @@ import { Archive, CheckCircle, Trash } from "@phosphor-icons/react";
 import type { BatchOp } from "@server/api/contract";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useBatchMessages, useMailboxCounts, useMailboxMessages, usePatchMessage } from "@/api";
+import { useBatchMessages, useMailboxCounts, useMailboxMessages } from "@/api";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
+import { Dialog } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { Tile } from "@/components/ui/tile";
 import { useToast } from "@/components/ui/toast";
 import { GlanceMiniBar } from "@/features/glance/glance-mini-bar";
+import { useMailAction } from "@/features/messages/use-mail-action";
+import { useMailSelection } from "@/features/messages/use-mail-selection";
 import {
   hasActiveMailboxFilters,
   type MailboxFilters,
@@ -38,36 +40,16 @@ export function MessagesSection({
   const query = useMailboxMessages({ ...filters, direction: "inbound" });
   const countsQuery = useMailboxCounts();
   const batch = useBatchMessages();
-  const patch = usePatchMessage();
+  const patch = useMailAction();
 
   const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   const filtered = hasActiveMailboxFilters(filters);
 
-  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
-  const [confirmIds, setConfirmIds] = useState<string[] | null>(null);
-
-  const visibleIdSet = useMemo(() => new Set(items.map((m) => m.id)), [items]);
-  const visibleChecked = useMemo(
-    () => [...checkedIds].filter((id) => visibleIdSet.has(id)),
-    [checkedIds, visibleIdSet],
+  const { checkedIds, setCheckedIds, visibleChecked, toggleCheck, toggleAll } = useMailSelection(
+    items,
+    JSON.stringify(filters),
   );
-
-  const toggleCheck = useCallback((id: string) => {
-    setCheckedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }, []);
-
-  const toggleAll = useCallback(() => {
-    setCheckedIds((prev) => {
-      const allVisible = items.length > 0 && items.every((m) => prev.has(m.id));
-      if (allVisible) return new Set();
-      return new Set(items.map((m) => m.id));
-    });
-  }, [items]);
+  const [confirmIds, setConfirmIds] = useState<string[] | null>(null);
 
   const handleToggleStar = useCallback(
     (id: string, nextStarred: boolean) => {
@@ -128,7 +110,7 @@ export function MessagesSection({
       <MessageFilters filters={filters} counts={countsQuery.data} onChange={onChange} />
 
       {visibleChecked.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-inner bg-glaze-active-bg px-4 py-2.5">
+        <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-inner bg-glaze-active-bg px-4 py-2.5">
           <span className="text-[13px] font-semibold text-glaze-active-fg">
             {t("messages.selectedCount", { count: visibleChecked.length })}
           </span>
@@ -194,26 +176,15 @@ export function MessagesSection({
           <p role="status" className="m-0 text-[14px] font-medium">
             {filtered ? t("messages.emptyFiltered") : t("mailbox.emptyView")}
           </p>
-          {filtered ? (
+          {!filtered && filters.view !== "all" && (
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => onChange({ q: "", category: "", hasKeyInfo: "", unreadOnly: false })}
+              onClick={() => onChange({ view: "all" })}
             >
-              {t("messages.clearFilters")}
+              {t("mailbox.views.all")}
             </Button>
-          ) : (
-            filters.view !== "all" && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => onChange({ view: "all" })}
-              >
-                {t("mailbox.views.all")}
-              </Button>
-            )
           )}
         </div>
       ) : (

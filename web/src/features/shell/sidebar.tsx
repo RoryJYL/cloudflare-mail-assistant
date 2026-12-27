@@ -1,16 +1,15 @@
-import { PencilSimpleLine, ShieldCheck } from "@phosphor-icons/react";
+import { PencilSimpleLine, ShieldCheck, X } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
+import { Tooltip } from "@/components/hint";
 import { Button } from "@/components/ui/button";
 import {
   Sidebar as GlazeSidebar,
   SidebarContent,
   SidebarFooter,
   SidebarHeader,
-  SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { StatusDot } from "@/components/ui/status-dot";
-import { Tooltip } from "@/components/ui/tooltip";
 import { useCompose } from "@/features/messages/compose-context";
 import type { Page } from "@/lib/url-state";
 import { Brand } from "./brand";
@@ -31,15 +30,27 @@ export function Sidebar({ page }: { page: Page }) {
     <GlazeSidebar
       variant="floating"
       collapsible="icon"
-      mobileTitle={t("header.mainNav")}
-      className="top-0 h-[calc(100%-16px)]"
+      aria-label={t("header.mainNav")}
+      className="lg:top-0 lg:h-[calc(100%-16px)]"
     >
       <SidebarHeader
         className={
           collapsed ? "flex flex-col items-center gap-3 pt-4" : "flex flex-col gap-3.5 px-4 pt-4"
         }
       >
-        <Brand collapsed={collapsed} />
+        <div className="flex items-center justify-between gap-2">
+          <Brand collapsed={collapsed} />
+          {isMobile && (
+            <Button
+              size="icon"
+              variant="secondary"
+              aria-label={t("header.closeNav")}
+              onClick={() => setOpenMobile(false)}
+            >
+              <X size={16} />
+            </Button>
+          )}
+        </div>
         {collapsed ? (
           <Tooltip content={t("mailbox.composeBtn")} side="right">
             <Button
@@ -61,7 +72,7 @@ export function Sidebar({ page }: { page: Page }) {
         )}
       </SidebarHeader>
 
-      <SidebarContent>
+      <SidebarContent aria-label={t("header.mainNav")}>
         <NavList current={page} />
       </SidebarContent>
 
@@ -77,8 +88,6 @@ export function Sidebar({ page }: { page: Page }) {
           </div>
         )}
       </SidebarFooter>
-
-      <SidebarRail />
     </GlazeSidebar>
   );
 }

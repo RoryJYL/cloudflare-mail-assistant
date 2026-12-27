@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { AlertDialog } from "@/components/ui/alert-dialog";
+import { AlertDialog } from "@/components/dialogs";
 import { usePendingNavigation } from "@/lib/url-state";
 
 export function LeaveDialog() {
@@ -15,7 +15,6 @@ export function LeaveDialog() {
       description={t("policy.leaveDesc")}
       cancelLabel={t("policy.stayBtn")}
       confirmLabel={t("policy.leaveBtn")}
-      danger
       onConfirm={() => resolve(true)}
     />
   );

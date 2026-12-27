@@ -2,25 +2,31 @@ import * as React from 'react'
 import { Field as BaseField } from '@base-ui/react/field'
 import { cn } from 'cn'
 
-export function Field({
-  className,
-  ...props
-}: React.ComponentPropsWithoutRef<typeof BaseField.Root>) {
+export interface FieldProps extends React.ComponentProps<typeof BaseField.Root> {
+  /** Layout: vertical puts the label on top, horizontal puts label and control on one row (checkboxes, switches) */
+  orientation?: 'vertical' | 'horizontal'
+}
+
+export function Field({ orientation = 'vertical', className, ...props }: FieldProps) {
   return (
     <BaseField.Root
-      className={cn('flex w-full flex-col gap-1.5', className)}
+      data-slot="field"
+      data-orientation={orientation}
+      className={cn(
+        'flex w-full gap-1.5',
+        orientation === 'horizontal' ? 'flex-row items-center gap-3' : 'flex-col',
+        className,
+      )}
       {...props}
     />
   )
 }
 
-export function FieldLabel({
-  className,
-  ...props
-}: React.ComponentPropsWithoutRef<typeof BaseField.Label>) {
+export function FieldLabel({ className, ...props }: React.ComponentProps<typeof BaseField.Label>) {
   return (
     <BaseField.Label
-      className={cn('text-[13px] font-semibold text-glaze-ink', className)}
+      data-slot="field-label"
+      className={cn('text-sm font-semibold text-glaze-n900', className)}
       {...props}
     />
   )
@@ -29,25 +35,60 @@ export function FieldLabel({
 export function FieldDescription({
   className,
   ...props
-}: React.ComponentPropsWithoutRef<typeof BaseField.Description>) {
+}: React.ComponentProps<typeof BaseField.Description>) {
   return (
     <BaseField.Description
-      className={cn('text-[12px] text-glaze-muted', className)}
+      data-slot="field-description"
+      className={cn('text-xs text-glaze-n600', className)}
       {...props}
     />
   )
 }
 
-export function FieldError({
-  className,
-  ...props
-}: React.ComponentPropsWithoutRef<typeof BaseField.Error>) {
+export function FieldError({ className, ...props }: React.ComponentProps<typeof BaseField.Error>) {
   return (
     <BaseField.Error
-      className={cn('text-[12px] font-medium text-glaze-danger-fg', className)}
+      data-slot="field-error"
+      className={cn('text-xs font-medium text-glaze-coral-700', className)}
       {...props}
     />
   )
 }
 
-export const FieldControl = BaseField.Control
+/** Unstyled native input wired to Field validation and accessibility; for a styled one, use Glaze's Input directly. */
+export function FieldControl(props: React.ComponentProps<typeof BaseField.Control>) {
+  return <BaseField.Control data-slot="field-control" {...props} />
+}
+
+/** A vertical stack of Fields. */
+export function FieldGroup({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="field-group"
+      className={cn('flex w-full min-w-0 flex-col gap-4', className)}
+      {...props}
+    />
+  )
+}
+
+/** Column holding the label and description in a horizontal Field. */
+export function FieldContent({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="field-content"
+      className={cn('flex min-w-0 flex-1 flex-col gap-0.5', className)}
+      {...props}
+    />
+  )
+}
+
+export function FieldSeparator({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot="field-separator"
+      role="separator"
+      className={cn('h-px w-full bg-glaze-n150', className)}
+      {...props}
+    />
+  )
+}

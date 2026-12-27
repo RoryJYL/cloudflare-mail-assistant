@@ -1,6 +1,6 @@
 import { Check, Translate } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
-import { Menu } from "@/components/ui/menu";
+import { Menu } from "@/components/action-menu";
 import { LOCALE_LABELS, LOCALE_SHORT, resolveLocale, SUPPORTED_LOCALES, setLocale } from "@/i18n";
 
 export function LanguageSwitcher() {

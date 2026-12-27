@@ -5,12 +5,12 @@ import { cn } from "cn";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMessages, useTestRun } from "@/api";
+import { Select } from "@/components/controls";
+import { Dialog } from "@/components/dialogs";
 import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { HueTag } from "@/components/ui/hue-tag";
-import { Select } from "@/components/ui/select";
 import { StatusPill } from "@/components/ui/status-pill";
 import { resolveLocale } from "@/i18n";
 import { formatPercent, useDateFormat } from "@/lib/format";
@@ -62,7 +62,7 @@ export function TestRunDialog({ open, onClose, rules, invalid }: TestRunDialogPr
           <Field>
             <FieldLabel>{t("rules.testDialog.sampleLabel")}</FieldLabel>
             <Select
-              ariaLabel={t("rules.testDialog.sampleLabel")}
+              aria-label={t("rules.testDialog.sampleLabel")}
               value={messageId}
               options={items.map((m) => ({
                 value: m.id,

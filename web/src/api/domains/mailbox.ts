@@ -318,11 +318,12 @@ function invalidateMailboxState(client: QueryClient) {
   return client.invalidateQueries({ queryKey: glanceKeys.all });
 }
 
-export function usePatchMessage() {
+export function usePatchMessage(onError?: (error: Error) => void) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: Parameters<typeof mailboxApi.patch>[1] }) =>
       mailboxApi.patch(id, patch),
+    onError,
     onSuccess: (updated) => {
       client.setQueryData(mailboxKeys.detail(updated.id), updated);
       invalidateMailboxState(client);

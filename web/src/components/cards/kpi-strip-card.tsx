@@ -1,60 +1,40 @@
-import { StatusPill } from "@/components/ui/status-pill";
-import { Tile } from "@/components/ui/tile";
-import type { Status, TileTone } from "@/lib/tokens";
+import { StatusPill } from '@/components/ui/status-pill'
+import { Tile, type CardTileProps } from '@/components/ui/tile'
+import type { Status, TileTone } from '@/lib/tokens'
 
-export interface KpiStripMetric {
-  label: string;
-  value: string;
-  delta: string;
-  status: Status;
-  sub?: string;
-  onClick?: () => void;
+export interface KpiStripCardProps extends CardTileProps {
+  /** Metrics shown side by side; only the first 4 are shown */
+  metrics: { label: string; value: string; delta: string; status: Status; sub?: string }[]
+  /** Card background */
+  tone?: TileTone
 }
 
 export function KpiStripCard({
   metrics,
-  tone = "white",
-}: {
-  metrics: KpiStripMetric[];
-  tone?: TileTone;
-}) {
+  tone = 'white',
+  size = 'f',
+  className,
+  ...props
+}: KpiStripCardProps) {
   return (
-    <Tile size="f" tone={tone} padding="compact">
-      <div className="grid grid-cols-2 gap-5 lg:grid-cols-4">
-        {metrics.slice(0, 4).map((m, i) => {
-          const content = (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-1">
-                <span className="text-[13px] font-semibold text-glaze-muted">{m.label}</span>
-                {m.delta && <StatusPill status={m.status} label={m.delta} showDot={false} size="sm" />}
-              </div>
-              <div className="mt-2 font-glaze-display text-[34px] leading-none font-extrabold tracking-[-0.03em] text-glaze-ink tabular-nums">
-                {m.value}
-              </div>
-              {m.sub && <div className="mt-1.5 text-[12px] text-glaze-subtle">{m.sub}</div>}
-            </>
-          );
-
-          return (
-            <div
-              key={m.label}
-              className={i > 0 ? "lg:border-l lg:border-glaze-divider lg:pl-6" : ""}
-            >
-              {m.onClick ? (
-                <button
-                  type="button"
-                  onClick={m.onClick}
-                  className="flex w-full cursor-pointer flex-col rounded-inner text-left transition-colors outline-none hover:bg-glaze-soft focus-visible:ring-2 focus-visible:ring-glaze-accent"
-                >
-                  {content}
-                </button>
-              ) : (
-                content
-              )}
+    <Tile size={size} tone={tone} data-slot="kpi-strip-card" className={className} {...props}>
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        {metrics.slice(0, 4).map((m, i) => (
+          <div
+            key={m.label}
+            className={i > 0 ? 'lg:border-s lg:border-glaze-n150 lg:ps-6' : ''}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium text-(--tile-soft)">{m.label}</span>
+              <StatusPill status={m.status} showDot={false} size="sm">{m.delta}</StatusPill>
             </div>
-          );
-        })}
+            <div className="mt-2 font-glaze-display text-3xl leading-none font-bold tracking-tight text-(--tile-ink)">
+              <bdi>{m.value}</bdi>
+            </div>
+            {m.sub && <div className="mt-1.5 text-xs text-(--tile-soft)"><bdi>{m.sub}</bdi></div>}
+          </div>
+        ))}
       </div>
     </Tile>
-  );
+  )
 }

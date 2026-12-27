@@ -1,7 +1,8 @@
+let scheme;
 try {
-  const scheme = localStorage.getItem("color-scheme");
-  if (scheme === "light" || scheme === "dark") {
-    const meta = document.querySelector('meta[name="color-scheme"]');
-    if (meta) meta.setAttribute("content", scheme);
-  }
+  scheme = localStorage.getItem("color-scheme");
 } catch {}
+const dark =
+  scheme === "dark" || (scheme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+document.documentElement.classList.toggle("dark", dark);
+document.documentElement.style.colorScheme = dark ? "dark" : "light";

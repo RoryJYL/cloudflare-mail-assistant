@@ -1,8 +1,8 @@
 import type { Category } from "@server/domain/types";
 import type { CategoryPolicy, Rules } from "@server/policy/schema";
 import { useTranslation } from "react-i18next";
+import { Select, type SelectOption } from "@/components/controls";
 import { HueTag } from "@/components/ui/hue-tag";
-import { Select, type SelectOption } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import type { FieldErrors } from "@/features/policy/use-policy-draft";
@@ -71,7 +71,7 @@ export function CategoryTable({ categories, errors, tiered, onChange }: Category
 
               <div className="max-md:order-4 max-md:col-span-2">
                 <Select
-                  ariaLabel={`${name}: ${t("rules.colAction")}`}
+                  aria-label={`${name}: ${t("rules.colAction")}`}
                   value={p.action}
                   options={actionOptions}
                   size="sm"

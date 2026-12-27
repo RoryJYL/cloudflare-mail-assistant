@@ -9,9 +9,17 @@ export function MessagesPage() {
   const { openCompose } = useCompose();
   const { id, ...filters } = state;
 
-  const openDetail = useCallback((messageId: string) => setState({ id: messageId }), [setState]);
+  const openDetail = useCallback(
+    (messageId: string) =>
+      setState(
+        { id: messageId },
+        { replace: Boolean(new URLSearchParams(window.location.search).get("id")) },
+      ),
+    [setState],
+  );
   const closeDetail = useCallback(() => {
-    if (new URLSearchParams(window.location.search).get("id")) setState({ id: "" });
+    if (new URLSearchParams(window.location.search).get("id"))
+      setState({ id: "" }, { replace: true });
   }, [setState]);
 
   const handleDeleted = useCallback(
