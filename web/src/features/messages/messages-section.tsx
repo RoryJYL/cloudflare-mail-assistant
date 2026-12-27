@@ -128,6 +128,7 @@ export function MessagesSection({
               type="button"
               variant="secondary"
               size="sm"
+              className={filtered ? "" : "md:hidden"}
               onClick={() => onChange({ view: "all" })}
             >
               {filtered ? t("messages.expandSearch") : t("mailbox.views.all")}

@@ -198,6 +198,7 @@ export function SentSection({
               type="button"
               variant="secondary"
               size="sm"
+              className={filtered ? "" : "sm:hidden"}
               onClick={() => onChange({ view: "all" })}
             >
               {filtered ? t("outbox.expandSearch") : t("outbox.views.all")}
