@@ -18,6 +18,7 @@ import {
   useUploadAttachment,
 } from "@/api";
 import { AlertDialog, Dialog } from "@/components/dialogs";
+import { InputPreview } from "@/components/input-preview";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -493,7 +494,7 @@ export function ComposeDialog({
               </Button>
             </div>
 
-            <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5 max-sm:[&_button]:px-2.5 max-sm:[&_svg]:hidden">
+            <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5 max-[360px]:[&_button]:text-xs max-sm:[&_button]:px-2.5 max-sm:[&_svg]:hidden">
               <Button
                 type="button"
                 variant="secondary"
@@ -567,7 +568,7 @@ export function ComposeDialog({
                         toRef.current?.focus();
                       } else requestAnimationFrame(() => ccRef.current?.focus());
                     }}
-                    className="min-h-7 cursor-pointer text-[12px] font-semibold text-glaze-active-icon hover:underline"
+                    className="min-h-9 cursor-pointer text-[12px] font-semibold text-glaze-active-icon hover:underline"
                   >
                     {showCc ? t("mailbox.compose.hideCc") : t("mailbox.compose.showCc")}
                   </button>
@@ -584,7 +585,7 @@ export function ComposeDialog({
                         toRef.current?.focus();
                       } else requestAnimationFrame(() => bccRef.current?.focus());
                     }}
-                    className="min-h-7 cursor-pointer text-[12px] font-semibold text-glaze-active-icon hover:underline"
+                    className="min-h-9 cursor-pointer text-[12px] font-semibold text-glaze-active-icon hover:underline"
                   >
                     {showBcc ? t("mailbox.compose.hideBcc") : t("mailbox.compose.showBcc")}
                   </button>
@@ -616,6 +617,7 @@ export function ComposeDialog({
                 if (p.invalid) setToError(addressError(p));
               }}
             />
+            <InputPreview input={toRef} value={toInput} />
             {toError && (
               <p
                 id={`${formId}-to-error`}
@@ -658,6 +660,7 @@ export function ComposeDialog({
                   resetIdempotency();
                 }}
               />
+              <InputPreview input={ccRef} value={ccInput} />
               {ccError && (
                 <p
                   id={`${formId}-cc-error`}
@@ -699,6 +702,7 @@ export function ComposeDialog({
                   resetIdempotency();
                 }}
               />
+              <InputPreview input={bccRef} value={bccInput} />
               {bccError && (
                 <p
                   id={`${formId}-bcc-error`}
@@ -732,6 +736,7 @@ export function ComposeDialog({
                 resetIdempotency();
               }}
             />
+            <InputPreview input={subjectRef} value={subject} />
             {subjectIssue && (
               <p
                 id={`${formId}-subject-error`}
@@ -875,7 +880,7 @@ export function ComposeDialog({
                   <button
                     type="button"
                     aria-label={t("mailbox.compose.removeFile", { name: att.filename })}
-                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-glaze-label hover:bg-glaze-danger-bg hover:text-glaze-danger-fg"
+                    className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-glaze-label hover:bg-glaze-danger-bg hover:text-glaze-danger-fg"
                     onClick={() => {
                       setAttachments((prev) => prev.filter((x) => x.id !== att.id));
                       setDialogNotice(null);

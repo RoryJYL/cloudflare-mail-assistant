@@ -23,7 +23,7 @@ export function GlanceMiniBar() {
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-inner bg-(--glaze-periwinkle-50) px-3.5 py-2">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-inner bg-(--glaze-periwinkle-50) px-3.5 py-2 max-md:px-2.5 max-md:py-1">
       <div className="flex min-w-0 flex-wrap items-center gap-2 text-[12.5px] text-(--glaze-periwinkle-700)">
         <Sparkle size={15} weight="fill" className="text-glaze-active-icon" aria-hidden="true" />
         {isRunning ? (

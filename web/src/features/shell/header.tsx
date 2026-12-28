@@ -38,9 +38,10 @@ export function Header({ page }: { page: Page }) {
 
   return (
     <header
+      data-dashboard-header=""
       className={cn(
         "grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-tile bg-glaze-card px-3 py-2 sm:flex sm:flex-wrap sm:justify-between sm:px-5 sm:py-3",
-        !showRangeControl && "min-[480px]:flex min-[480px]:justify-between",
+        !showRangeControl && "flex justify-between",
       )}
     >
       <div className="flex min-w-0 items-center gap-2.5">
@@ -58,18 +59,20 @@ export function Header({ page }: { page: Page }) {
       <div
         className={cn(
           "flex items-center justify-end gap-1.5 sm:order-last sm:gap-2",
-          !showRangeControl && "min-[480px]:order-last",
+          !showRangeControl && "order-last",
         )}
       >
-        <LanguageSwitcher />
-        <ThemeToggle />
+        <div className="hidden sm:contents">
+          <LanguageSwitcher />
+          <ThemeToggle />
+        </div>
         <UserMenu />
       </div>
       <div
         className={cn(
           "col-span-2 flex items-center justify-between gap-1 sm:ml-auto sm:justify-end sm:gap-2",
-          !showRangeControl && "min-[480px]:ml-auto min-[480px]:justify-end",
-          !showRefresh && "max-[480px]:hidden lg:hidden",
+          !showRangeControl && "ml-auto justify-end",
+          !showRefresh && "lg:hidden",
         )}
       >
         <Button
@@ -80,18 +83,19 @@ export function Header({ page }: { page: Page }) {
           onClick={() => openCompose({})}
           className={cn(
             "h-9 w-9 lg:hidden",
-            !showRangeControl && showRefresh && "max-[480px]:w-auto max-[480px]:px-3",
+            !showRangeControl && showRefresh && "min-[375px]:max-sm:w-auto min-[375px]:max-sm:px-3",
           )}
         >
           <PencilSimpleLine size={16} weight="bold" aria-hidden="true" />
           {!showRangeControl && showRefresh && (
-            <span className="ml-1 text-xs min-[480px]:hidden">{t("mailbox.composeBtn")}</span>
+            <span className="text-xs max-[375px]:hidden sm:hidden">{t("mailbox.composeBtn")}</span>
           )}
         </Button>
         {showRefresh && (
           <>
             {showRangeControl && (
               <SegmentedControl
+                className="max-sm:grid max-sm:min-w-0 max-sm:flex-1 max-sm:grid-cols-3 max-sm:[&_button]:min-h-9 max-sm:[&_button]:px-1"
                 aria-label={t("common.rangeAria")}
                 size="sm"
                 value={view.range}

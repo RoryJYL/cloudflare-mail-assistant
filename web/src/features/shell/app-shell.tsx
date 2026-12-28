@@ -6,8 +6,39 @@ import type { Page } from "@/lib/url-state";
 import { Header } from "./header";
 import { Sidebar } from "./sidebar";
 
+// Mobile Safari and embedded browsers can pan the visual viewport while
+// leaving fixed overlays sized to the layout viewport.
+function useDialogViewport() {
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const style = document.documentElement.style;
+    function clear() {
+      style.removeProperty("--dialog-height");
+      style.removeProperty("--dialog-top");
+    }
+    const sync = () => {
+      if (viewport.scale !== 1 || viewport.height >= window.innerHeight - 1) {
+        clear();
+        return;
+      }
+      style.setProperty("--dialog-top", `${viewport.offsetTop}px`);
+      style.setProperty("--dialog-height", `${viewport.height}px`);
+    };
+    sync();
+    viewport.addEventListener("resize", sync);
+    viewport.addEventListener("scroll", sync);
+    return () => {
+      viewport.removeEventListener("resize", sync);
+      viewport.removeEventListener("scroll", sync);
+      clear();
+    };
+  }, []);
+}
+
 export function AppShell({ page, children }: { page: Page; children: ReactNode }) {
   const { t } = useTranslation();
+  useDialogViewport();
   const previousPage = useRef(page);
   const scrollRef = useRef<HTMLDivElement>(null);
 

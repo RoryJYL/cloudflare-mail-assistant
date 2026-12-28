@@ -488,7 +488,7 @@ function CollapsibleCard({
           <span className="ml-auto truncate text-[12px] text-glaze-muted">{preview}</span>
         )}
       </summary>
-      <div className="border-t border-glaze-divider/80 px-4 py-3.5">{children}</div>
+      <div className="@container/card border-t border-glaze-divider/80 px-4 py-3.5">{children}</div>
     </details>
   );
 }
@@ -650,7 +650,7 @@ function MetadataCard({ m }: { m: V1MessageDetailDto }) {
       title={t("messages.detail.metadata")}
       preview={<span className="font-glaze-mono">{fmt.short(m.receivedAt)}</span>}
     >
-      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px]">
+      <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-1 text-[13px] [overflow-wrap:anywhere] @min-[400px]/card:grid-cols-[auto_minmax(0,1fr)] @min-[400px]/card:gap-y-2 @max-[400px]/card:[&_dt:not(:first-child)]:mt-2">
         <dt className="font-medium text-glaze-muted">{t("messages.detail.from")}</dt>
         <dd className="m-0 text-glaze-ink [overflow-wrap:anywhere]">{senderOf(m)}</dd>
         <dt className="font-medium text-glaze-muted">{t("messages.detail.to")}</dt>

@@ -68,7 +68,7 @@ export function MessagesSection({
     void copy(value, t("mailbox.copiedValue", { label }));
 
   return (
-    <Tile size="f" tone="white" className="flex flex-col gap-4">
+    <Tile size="f" tone="white" className="flex flex-col gap-4 max-md:gap-2.5 max-md:pt-3">
       <GlanceMiniBar />
       <div ref={filterStart} tabIndex={-1} className="outline-none">
         <MessageFilters

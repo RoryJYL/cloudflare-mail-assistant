@@ -14,7 +14,7 @@ interface OverlayProps {
   children?: ReactNode;
 }
 const closeStyle =
-  "absolute top-4 end-4 sm:top-6 sm:end-6 inline-flex size-8 cursor-pointer items-center justify-center rounded-full bg-glaze-n50 text-glaze-n700 hover:bg-glaze-n100 focus-visible:ring-2 focus-visible:ring-glaze-accent-500";
+  "absolute top-3 end-3 sm:top-5 sm:end-5 inline-flex size-10 cursor-pointer items-center justify-center rounded-full bg-glaze-n50 text-glaze-n700 hover:bg-glaze-n100 focus-visible:ring-2 focus-visible:ring-glaze-accent-500";
 
 export function Dialog({
   open,

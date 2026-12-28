@@ -149,6 +149,7 @@ export const en: TranslationDict = {
 
     emptyFiltered: "No messages match your current filters",
     filters: "Filters",
+    collapseFilters: "Hide filters",
     clearFilters: "Reset filters",
     loadMoreFailed: "Failed to load more: {{message}}",
     loadMore: "Load more",

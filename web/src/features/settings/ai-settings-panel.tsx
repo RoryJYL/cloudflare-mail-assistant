@@ -2,11 +2,12 @@ import { Flask } from "@phosphor-icons/react";
 import type { RulesResponse } from "@server/dashboard/contract";
 import type { Rules, Settings } from "@server/policy/schema";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
 import { Checkbox, NumberField } from "@/components/controls";
 import { InfoTip } from "@/components/info-tip";
+import { InputPreview } from "@/components/input-preview";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { FieldLegend, FieldSet } from "@/components/ui/fieldset";
@@ -44,19 +45,6 @@ function ModelField({
 }) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
-  const [clipped, setClipped] = useState(false);
-  useLayoutEffect(() => {
-    const node = input.current;
-    if (!node) return;
-    const measure = () => setClipped(node.scrollWidth > node.clientWidth + 1);
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  useLayoutEffect(() => {
-    const node = input.current;
-    if (node?.value === value) setClipped(node.scrollWidth > node.clientWidth + 1);
-  }, [value]);
   return (
     <Field invalid={Boolean(error)} className="min-w-0">
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2">
@@ -97,14 +85,7 @@ function ModelField({
           {error}
         </p>
       ) : (
-        clipped && (
-          <span
-            aria-hidden="true"
-            className="font-mono text-xs text-glaze-muted [overflow-wrap:anywhere]"
-          >
-            {value}
-          </span>
-        )
+        <InputPreview input={input} value={value} mono />
       )}
     </Field>
   );

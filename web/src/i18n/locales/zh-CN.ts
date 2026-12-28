@@ -146,6 +146,7 @@ export const zhCN = {
 
     emptyFiltered: "没有匹配当前筛选条件的邮件",
     filters: "筛选",
+    collapseFilters: "收起筛选",
     clearFilters: "重置筛选",
     loadMoreFailed: "加载更多失败：{{message}}",
     loadMore: "加载更多",

@@ -44,6 +44,7 @@ export function TestRunDialog({ open, onClose, rules }: TestRunDialogProps) {
   const messageId = items.some((m) => m.id === selected) ? selected : (items[0]?.id ?? "");
   return (
     <Dialog
+      scrollBody
       open={open}
       onOpenChange={(next) => {
         if (!next) onClose();

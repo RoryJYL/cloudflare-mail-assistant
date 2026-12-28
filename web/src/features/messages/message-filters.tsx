@@ -46,6 +46,7 @@ function viewBadgeCount(view: InboundMailboxView, counts?: MailboxCounts): numbe
 export function MessageFilters({ filters, counts, onChange, search }: MessageFiltersProps) {
   const { t } = useTranslation();
   const filterId = useId();
+  const toggleId = `${filterId}-toggle`;
   const viewCount = viewBadgeCount(filters.view, counts);
   const count = [
     filters.range,
@@ -63,6 +64,13 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
     },
     filters.outcome && { field: "outcome", label: t(`domain.actions.${filters.outcome}`) },
   ] as const;
+  // Returning to the search field on touch devices would reopen the keyboard.
+  function focusFilterControl() {
+    const toggle = document.getElementById(toggleId);
+    (toggle?.offsetWidth ? toggle : document.getElementById(`${filterId}-search`))?.focus({
+      preventScroll: true,
+    });
+  }
   function clearFilters() {
     onChange({
       range: "",
@@ -72,7 +80,7 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
       hasAttachments: false,
       unreadOnly: false,
     });
-    document.getElementById(`${filterId}-search`)?.focus();
+    focusFilterControl();
   }
 
   const categoryOptions: SelectOption[] = [
@@ -92,8 +100,8 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
   ];
 
   return (
-    <div className="flex flex-col gap-3.5">
-      <div className="flex items-center gap-2 md:hidden">
+    <div className="@container/filters flex flex-col gap-2.5">
+      <div className="flex items-center gap-2 @min-[780px]/filters:hidden">
         <Select
           aria-label={
             viewCount && filters.view !== "snoozed"
@@ -114,6 +122,7 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
         <Button
           type="button"
           variant={count ? "soft" : "secondary"}
+          id={toggleId}
           aria-expanded={showFilters}
           aria-controls={filterId}
           onClick={() => setShowFilters((value) => !value)}
@@ -126,7 +135,7 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
       </div>
       <nav
         aria-label={t("mailbox.viewsAria")}
-        className="hidden flex-wrap items-center gap-1.5 pb-0.5 md:flex"
+        className="hidden flex-wrap items-center gap-1.5 pb-0.5 @min-[780px]/filters:flex"
       >
         {INBOUND_MAILBOX_VIEWS.map((v) => {
           const active = filters.view === v;
@@ -170,7 +179,7 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
                   aria-label={t("messages.removeScope", { label: item.label })}
                   onClick={() => {
                     onChange({ [item.field]: "" });
-                    document.getElementById(`${filterId}-search`)?.focus();
+                    focusFilterControl();
                   }}
                 >
                   {item.label}
@@ -203,11 +212,11 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
           <div
             id={filterId}
             className={cn(
-              "w-full flex-wrap items-center gap-2.5 md:contents",
+              "w-full flex-wrap items-center gap-2.5 @min-[780px]/filters:contents",
               showFilters ? "flex" : "hidden",
             )}
           >
-            <div className="w-[152px] max-md:min-w-[130px] max-md:flex-1">
+            <div className="w-[152px] @max-[780px]/filters:min-w-[130px] @max-[780px]/filters:flex-1">
               <Select
                 aria-label={t("messages.filterCategoryAria")}
                 value={filters.category || ALL_VALUE}
@@ -220,7 +229,7 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
               />
             </div>
 
-            <div className="w-[158px] max-md:min-w-[130px] max-md:flex-1">
+            <div className="w-[158px] @max-[780px]/filters:min-w-[130px] @max-[780px]/filters:flex-1">
               <Select
                 aria-label={t("mailbox.filterKeyInfoAria")}
                 value={filters.hasKeyInfo || ALL_VALUE}
@@ -250,13 +259,25 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
                 {t("messages.clearFilters")}
               </Button>
             )}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="ms-auto @min-[780px]/filters:hidden"
+              onClick={() => {
+                setShowFilters(false);
+                focusFilterControl();
+              }}
+            >
+              {t("messages.collapseFilters")}
+            </Button>
           </div>
           {!showFilters &&
             (filters.category ||
               filters.hasKeyInfo ||
               filters.hasAttachments ||
               filters.unreadOnly) && (
-              <div className="flex w-full flex-wrap items-center gap-2 md:hidden">
+              <div className="flex w-full flex-wrap items-center gap-2 @min-[780px]/filters:hidden">
                 <span className="flex-1 text-xs font-medium text-glaze-label">
                   {[
                     filters.category && t(`domain.categories.${filters.category}`),

@@ -77,7 +77,7 @@ export function NavList({ current }: { current: Page }) {
       return (
         <SidebarMenuItem key={page}>
           <SidebarMenuButton
-            render={<a href={PAGE_PATH[page]} />}
+            render={<a href={PAGE_PATH[page]} aria-current={active ? "page" : undefined} />}
             tooltip={badgeLabel ? `${label} · ${badgeLabel}` : label}
             aria-label={!isMobile && state === "collapsed" ? label : undefined}
             aria-description={badgeLabel || undefined}

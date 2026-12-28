@@ -47,6 +47,7 @@ export function SelectionBar({
   return (
     <div
       data-mail-selection=""
+      data-over-limit={overLimit || undefined}
       className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 rounded-inner border border-glaze-line bg-glaze-popup px-3 py-2 shadow-sm"
     >
       <div className="flex items-center justify-between gap-2 max-sm:w-full">

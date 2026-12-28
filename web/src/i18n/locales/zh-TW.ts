@@ -148,6 +148,7 @@ export const zhTW: TranslationDict = {
 
     emptyFiltered: "沒有符合目前篩選條件的郵件",
     filters: "篩選",
+    collapseFilters: "收合篩選",
     clearFilters: "重設篩選",
     loadMoreFailed: "載入更多失敗：{{message}}",
     loadMore: "載入更多",

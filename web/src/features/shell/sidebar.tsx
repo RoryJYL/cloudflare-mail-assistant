@@ -1,4 +1,5 @@
 import { PencilSimpleLine, ShieldCheck, X } from "@phosphor-icons/react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Tooltip } from "@/components/hint";
 import { Button } from "@/components/ui/button";
@@ -13,13 +14,19 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { useCompose } from "@/features/messages/compose-context";
 import type { Page } from "@/lib/url-state";
 import { Brand } from "./brand";
+import { LanguageSwitcher } from "./language-switcher";
 import { NavList } from "./nav";
+import { ThemeToggle } from "./theme-toggle";
 
 export function Sidebar({ page }: { page: Page }) {
   const { t } = useTranslation();
-  const { state, isMobile, setOpenMobile } = useSidebar();
+  const { state, isMobile, openMobile, setOpenMobile } = useSidebar();
   const { openCompose } = useCompose();
   const collapsed = !isMobile && state === "collapsed";
+
+  useEffect(() => {
+    if (!isMobile && openMobile) setOpenMobile(false);
+  }, [isMobile, openMobile, setOpenMobile]);
 
   function handleCompose() {
     setOpenMobile(false);
@@ -76,13 +83,19 @@ export function Sidebar({ page }: { page: Page }) {
         <NavList current={page} />
       </SidebarContent>
 
-      <SidebarFooter>
+      <SidebarFooter className={isMobile ? "sm:[@media(max-height:570px)]:hidden" : undefined}>
+        {isMobile && (
+          <div className="flex items-center justify-between gap-2 px-1 sm:hidden">
+            <LanguageSwitcher />
+            <ThemeToggle />
+          </div>
+        )}
         {collapsed ? (
           <div className="flex justify-center py-1" title={t("brand.accessTooltip")}>
             <StatusDot status="normal" mode="ripple" size="sm" />
           </div>
         ) : (
-          <div className="flex items-center gap-2 rounded-inner bg-glaze-soft px-3 py-2.5 text-[12px] text-glaze-label">
+          <div className="flex max-sm:[@media(max-height:570px)]:hidden items-center gap-2 rounded-inner bg-glaze-soft px-3 py-2.5 text-[12px] text-glaze-label">
             <ShieldCheck size={16} weight="duotone" className="shrink-0 text-(--glaze-mint-500)" />
             <span className="truncate font-medium">{t("brand.accessProtected")}</span>
           </div>
