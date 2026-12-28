@@ -104,6 +104,7 @@ export const en: TranslationDict = {
   overview: {
     loadFailed: "Failed to load stats",
     kpi: {
+      scope: "Select a metric to open its mailbox. The list includes mail from all dates.",
       total: "Received",
       forward: "Focus",
       inbox: "Inbox",
@@ -161,6 +162,8 @@ export const en: TranslationDict = {
     selectAllAria: "Select all loaded messages",
     selectRowAria: "Select message: {{subject}}",
     selectedCount: "{{count}} selected",
+    batchLimit: "Select up to {{limit}} messages per action.",
+    searchTooLong: "Shorten your search to {{limit}} characters or fewer.",
     clearSelection: "Clear selection",
     deleteSelected: "Delete",
     delete: "Delete",
@@ -428,6 +431,10 @@ export const en: TranslationDict = {
       copiedPrivateKey: "Copied private key",
       empty: "No device tokens issued yet.",
       revokeBtn: "Revoke",
+      revokeDesc: "“{{name}}” will lose access immediately. Pair it again to restore access.",
+      revokeTitle: "Revoke this device token?",
+      revokeDevice: "Revoke the token for {{name}}",
+      listFailed: "Could not load device tokens",
       revokedBadge: "Revoked",
       activeBadge: "Active",
       lastUsed: "Last used: {{time}}",
@@ -551,7 +558,8 @@ export const en: TranslationDict = {
       updateDraft: "Save changes",
       savedDraft: "Saved",
 
-      invalidCc: "Check each Cc address. Separate addresses with commas.",
+      invalidCc: "Check each Cc address. Separate addresses with commas or semicolons.",
+      tooMany: "Enter up to 50 addresses each in To and Cc.",
       discardDescription:
         "Unsaved changes to recipients, subject, message and attachments will be lost.",
       discardTitle: "Discard unsaved changes?",
@@ -560,7 +568,7 @@ export const en: TranslationDict = {
       newTitle: "New Message",
       replyTitle: "Reply",
       toLabel: "To",
-      toPlaceholder: "Separate emails with commas",
+      toPlaceholder: "Separate addresses with commas or semicolons",
       ccLabel: "Cc",
       showCc: "Add Cc",
       subjectLabel: "Subject",
@@ -579,7 +587,8 @@ export const en: TranslationDict = {
       deleteDraftFailedToast: "Failed to delete draft: {{message}}",
       sentToast: "Message sent",
       sendFailedToast: "Send failed: {{message}}",
-      invalidRecipient: "Check each recipient address. Separate addresses with commas.",
+      invalidRecipient:
+        "Check each recipient address. Separate addresses with commas or semicolons.",
       subjectRequired: "Please enter a subject",
       polishTitle: "AI Polish & Rewrite",
       polishPlaceholder: "Make it shorter",

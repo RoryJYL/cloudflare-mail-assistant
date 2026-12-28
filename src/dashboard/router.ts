@@ -1,6 +1,7 @@
 import type { V1ApiDeps } from "../api/router";
 import type { Logger } from "../lib/logger";
 import { ACCESS_LOGOUT_PATH, type AccessIdentity, type AccessVerifier } from "./access";
+import { accessRequiredPage } from "./access-page";
 import type {
   ApiErrorBody,
   DeleteMessagesResponse,
@@ -78,7 +79,8 @@ export async function handleDashboard(
   if (!identity) {
     deps.logger.warn("dashboard_access_denied", { path });
     if (isApi) return json<ApiErrorBody>({ error: "需要通过 Cloudflare Access 登录" }, 403);
-    return text("需要通过 Cloudflare Access 登录。请确认已为这个地址开启 Cloudflare Access。", 403);
+    if (APP_PAGES.has(path) && READ_METHODS.has(request.method)) return accessRequiredPage(request);
+    return text("需要通过 Cloudflare Access 登录", 403);
   }
 
   const method = request.method.toUpperCase();

@@ -1,7 +1,7 @@
 import { Trash } from "@phosphor-icons/react";
 import { OUTBOUND_MAILBOX_VIEWS, type OutboundMailboxView } from "@server/api/contract";
 import { cn } from "cn";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useBatchMessages, useMailboxMessages } from "@/api";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { SelectionBar } from "@/features/messages/selection-bar";
 import { useMailAction } from "@/features/messages/use-mail-action";
+import { useMailSearch } from "@/features/messages/use-mail-search";
 import { useMailSelection } from "@/features/messages/use-mail-selection";
 import { PRESS_CLASS } from "@/lib/motion";
 import { hasActiveOutboxFilters, type OutboxFilters, type OutboxViewState } from "@/lib/url-state";
@@ -34,34 +35,24 @@ export function SentSection({
 }) {
   const { t } = useTranslation();
   const toast = useToast();
+  const search = useMailSearch(filters.q, onChange);
   const query = useMailboxMessages(
     {
       view: filters.view,
       direction: "outbound",
       q: filters.q,
     },
-    active,
+    active && !search.invalid,
   );
   const batch = useBatchMessages();
   const patch = useMailAction();
-
-  const [composing, setComposing] = useState(false);
-  const [q, setQ] = useState(filters.q);
-  useEffect(() => setQ(filters.q), [filters.q]);
-  useEffect(() => {
-    if (composing) return;
-    const next = q.trim();
-    if (next === filters.q) return;
-    const tId = setTimeout(() => onChange({ q: next }, { replace: true }), 300);
-    return () => clearTimeout(tId);
-  }, [q, filters.q, onChange, composing]);
 
   const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   const filtered = hasActiveOutboxFilters(filters);
 
   const { checkedIds, setCheckedIds, selected, toggleCheck, toggleAll } = useMailSelection(
     items,
-    JSON.stringify([active, filters]),
+    JSON.stringify([active, search.pending, filters]),
   );
   const [confirmIds, setConfirmIds] = useState<string[] | null>(null);
 
@@ -136,15 +127,7 @@ export function SentSection({
         </nav>
 
         <search className="min-w-0 flex-1 basis-[260px] sm:max-w-[360px]">
-          <form
-            method="get"
-            action="/dashboard/sent"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!composing && q.trim() !== filters.q)
-                onChange({ q: q.trim() }, { replace: true });
-            }}
-          >
+          <form method="get" action="/dashboard/sent" onSubmit={search.submit}>
             <SearchInput
               aria-label={t("outbox.searchAria")}
               name="q"
@@ -153,90 +136,97 @@ export function SentSection({
               autoCapitalize="none"
               spellCheck={false}
               placeholder={t("outbox.searchPlaceholder")}
-              value={q}
-              onCompositionStart={() => setComposing(true)}
-              onCompositionEnd={() => setComposing(false)}
-              onChange={(e) => setQ(e.target.value)}
-              onClear={() => {
-                setQ("");
-                onChange({ q: "" }, { replace: true });
-              }}
+              {...search.input}
             />
           </form>
         </search>
       </div>
 
-      <SelectionBar
-        selected={selected}
-        inbound={false}
-        batch={batch}
-        onClear={() => setCheckedIds(new Set())}
-        onDelete={() => setConfirmIds(selected.map((m) => m.id))}
-      />
-
-      {query.isError && !query.isFetchNextPageError && (
-        <AlertBannerCard
-          tone="coral"
-          title={t("outbox.loadFailed")}
-          description={query.error.message}
-          actionLabel={t("common.retry")}
-          onAction={() => query.refetch()}
-        />
-      )}
-
-      {query.isPending ? (
-        <p className="m-0 py-10 text-center text-[13.5px] text-glaze-subtle" aria-live="polite">
+      {search.invalid ? (
+        <p
+          id={search.errorId}
+          role="alert"
+          className="m-0 py-6 text-center text-sm font-medium text-glaze-danger-fg"
+        >
+          {search.error}
+        </p>
+      ) : search.pending || query.isPending ? (
+        <p role="status" className="m-0 py-10 text-center text-[13.5px] text-glaze-subtle">
           {t("messages.loadingList")}
         </p>
-      ) : !items.length && query.isError ? null : items.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-inner bg-glaze-soft py-12 text-center text-glaze-muted">
-          <p role="status" className="m-0 text-[14px] font-medium">
-            {filtered ? t("messages.emptySearch") : t(`outbox.empty.${filters.view}`)}
-          </p>
-          {filters.view !== "all" && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className={filtered ? "" : "sm:hidden"}
-              onClick={() => onChange({ view: "all" })}
-            >
-              {filtered ? t("outbox.expandSearch") : t("outbox.views.all")}
-            </Button>
-          )}
-        </div>
       ) : (
-        <SentTable
-          items={items}
-          selectedId={selectedId}
-          checkedIds={checkedIds}
-          onToggleCheck={toggleCheck}
-          onToggleAll={toggleAll}
-          onToggleStar={handleToggleStar}
-          onDeleteOne={(id) => setConfirmIds([id])}
-          onOpen={onOpen}
-        />
-      )}
+        <>
+          <SelectionBar
+            selected={selected}
+            inbound={false}
+            batch={batch}
+            onClear={() => setCheckedIds(new Set())}
+            onDelete={() => setConfirmIds(selected.map((m) => m.id))}
+          />
 
-      {query.isFetchNextPageError && (
-        <p role="alert" className="m-0 text-center text-[13px] font-medium text-glaze-danger-fg">
-          {t("messages.loadMoreFailed", { message: query.error?.message ?? "" })}
-        </p>
-      )}
+          {query.isError && !query.isFetchNextPageError && (
+            <AlertBannerCard
+              tone="coral"
+              title={t("outbox.loadFailed")}
+              description={query.error.message}
+              actionLabel={t("common.retry")}
+              onAction={() => query.refetch()}
+            />
+          )}
 
-      {query.hasNextPage && (
-        <div className="flex justify-center pt-1">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => query.fetchNextPage()}
-            disabled={query.isFetchingNextPage}
-          >
-            {query.isFetchingNextPage ? t("common.loading") : t("messages.loadMore")}
-          </Button>
-        </div>
-      )}
+          {!items.length && query.isError ? null : items.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 rounded-inner bg-glaze-soft py-12 text-center text-glaze-muted">
+              <p role="status" className="m-0 text-[14px] font-medium">
+                {filtered ? t("messages.emptySearch") : t(`outbox.empty.${filters.view}`)}
+              </p>
+              {filters.view !== "all" && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className={filtered ? "" : "sm:hidden"}
+                  onClick={() => onChange({ view: "all" })}
+                >
+                  {filtered ? t("outbox.expandSearch") : t("outbox.views.all")}
+                </Button>
+              )}
+            </div>
+          ) : (
+            <SentTable
+              items={items}
+              selectedId={selectedId}
+              checkedIds={checkedIds}
+              onToggleCheck={toggleCheck}
+              onToggleAll={toggleAll}
+              onToggleStar={handleToggleStar}
+              onDeleteOne={(id) => setConfirmIds([id])}
+              onOpen={onOpen}
+            />
+          )}
 
+          {query.isFetchNextPageError && (
+            <p
+              role="alert"
+              className="m-0 text-center text-[13px] font-medium text-glaze-danger-fg"
+            >
+              {t("messages.loadMoreFailed", { message: query.error?.message ?? "" })}
+            </p>
+          )}
+
+          {query.hasNextPage && (
+            <div className="flex justify-center pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => query.fetchNextPage()}
+                disabled={query.isFetchingNextPage}
+              >
+                {query.isFetchingNextPage ? t("common.loading") : t("messages.loadMore")}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
       <Dialog
         open={confirmIds !== null}
         onOpenChange={(open) => {

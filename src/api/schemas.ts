@@ -7,6 +7,7 @@ import {
   DIRECTIONS,
   IMPORTANCE,
 } from "../domain/types";
+import { MAIL_BATCH_LIMIT, MAIL_SEARCH_LIMIT } from "./contract";
 import { BATCH_OPS, KEY_INFO_FIELDS, MAILBOX_VIEWS, type V1MessageQuery } from "./mailbox-repo";
 
 const UUID_LIKE = /^[0-9a-f-]{8,64}$/i;
@@ -31,7 +32,7 @@ const V1MessageQuerySchema = z.object({
   q: z
     .string()
     .trim()
-    .max(100)
+    .max(MAIL_SEARCH_LIMIT)
     .optional()
     .catch(undefined)
     .transform((v) => v || undefined),
@@ -95,7 +96,7 @@ export const PatchMessageSchema = z
   .strict();
 
 export const BatchMessagesSchema = z.object({
-  ids: z.array(z.string().regex(UUID_LIKE)).min(1).max(100),
+  ids: z.array(z.string().regex(UUID_LIKE)).min(1).max(MAIL_BATCH_LIMIT),
   op: z.enum(BATCH_OPS),
 });
 

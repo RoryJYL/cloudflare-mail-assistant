@@ -7,7 +7,7 @@ import {
   type MailboxCounts,
 } from "@server/api/contract";
 import { cn } from "cn";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Checkbox, Select, type SelectOption } from "@/components/controls";
 import { SearchInput } from "@/components/search-input";
@@ -16,11 +16,13 @@ import { CountBadge } from "@/components/ui/count-badge";
 import { CATEGORY_ORDER } from "@/lib/labels";
 import { PRESS_CLASS } from "@/lib/motion";
 import type { MailboxFilters, MailboxViewState } from "@/lib/url-state";
+import type { useMailSearch } from "./use-mail-search";
 
 const ALL_VALUE = "__all__";
 
 export interface MessageFiltersProps {
   filters: MailboxFilters;
+  search: ReturnType<typeof useMailSearch>;
   counts?: MailboxCounts | undefined;
   onChange: (patch: Partial<MailboxViewState>, opts?: { replace?: boolean }) => void;
 }
@@ -41,24 +43,11 @@ function viewBadgeCount(view: InboundMailboxView, counts?: MailboxCounts): numbe
   }
 }
 
-export function MessageFilters({ filters, counts, onChange }: MessageFiltersProps) {
+export function MessageFilters({ filters, counts, onChange, search }: MessageFiltersProps) {
   const { t } = useTranslation();
-  const [composing, setComposing] = useState(false);
   const filterId = useId();
   const count = [filters.category, filters.hasKeyInfo, filters.unreadOnly].filter(Boolean).length;
   const [showFilters, setShowFilters] = useState(count > 0);
-  const [q, setQ] = useState(filters.q);
-
-  useEffect(() => setQ(filters.q), [filters.q]);
-
-  useEffect(() => {
-    if (composing) return;
-    const next = q.trim();
-    if (next === filters.q) return;
-    const tId = setTimeout(() => onChange({ q: next }, { replace: true }), 300);
-    return () => clearTimeout(tId);
-  }, [q, filters.q, onChange, composing]);
-
   function clearFilters() {
     onChange({ category: "", hasKeyInfo: "", unreadOnly: false });
     document.getElementById(`${filterId}-search`)?.focus();
@@ -142,10 +131,7 @@ export function MessageFilters({ filters, counts, onChange }: MessageFiltersProp
           method="get"
           action="/dashboard/messages"
           className="flex flex-wrap items-center gap-2.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!composing && q.trim() !== filters.q) onChange({ q: q.trim() }, { replace: true });
-          }}
+          onSubmit={search.submit}
         >
           <SearchInput
             aria-label={t("messages.searchAria")}
@@ -156,14 +142,7 @@ export function MessageFilters({ filters, counts, onChange }: MessageFiltersProp
             autoCapitalize="none"
             spellCheck={false}
             placeholder={t("messages.searchPlaceholder")}
-            value={q}
-            onCompositionStart={() => setComposing(true)}
-            onCompositionEnd={() => setComposing(false)}
-            onChange={(e) => setQ(e.target.value)}
-            onClear={() => {
-              setQ("");
-              onChange({ q: "" }, { replace: true });
-            }}
+            {...search.input}
             wrapperClassName="min-w-[200px] flex-1 basis-[240px]"
           />
 

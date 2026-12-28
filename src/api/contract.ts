@@ -23,6 +23,9 @@ export type {
 } from "../glance/types";
 export type { V1MessageDetailDto, V1MessageSummaryDto };
 
+export const MAIL_SEARCH_LIMIT = 100;
+export const MAIL_BATCH_LIMIT = 100;
+
 export const MAILBOX_VIEWS = [
   "focus",
   "inbox",

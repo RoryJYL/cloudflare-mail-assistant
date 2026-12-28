@@ -8,10 +8,14 @@ import { Sidebar } from "./sidebar";
 
 export function AppShell({ page, children }: { page: Page; children: ReactNode }) {
   const { t } = useTranslation();
+  const previousPage = useRef(page);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset inner scroll container on page change
   useEffect(() => {
+    if (previousPage.current !== page && document.activeElement === document.body) {
+      document.getElementById("main")?.focus({ preventScroll: true });
+    }
+    previousPage.current = page;
     scrollRef.current?.scrollTo({ top: 0 });
     scrollRef.current?.parentElement?.scrollTo({ top: 0 });
   }, [page]);

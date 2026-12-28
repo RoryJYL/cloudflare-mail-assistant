@@ -34,7 +34,7 @@ import { useDateFormat } from "@/lib/format";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { replaceSearch, setNavigationGuard, useSearch } from "@/lib/url-state";
 import { AiSettingsPanel } from "./ai-settings-panel";
-import { ApiTokensCard } from "./api-tokens-card";
+import { ApiTokensCard, usePairingDraft } from "./api-tokens-card";
 import {
   type AiTab,
   applyRulesTabDefaults,
@@ -125,10 +125,15 @@ export function SettingsPage() {
   const rulesQuery = useRules();
   const draft = usePolicyDraft("settings", query.data, { manageGuard: false });
   const rulesDraft = usePolicyDraft("rules", rulesQuery.data, { manageGuard: false });
+  const pairing = usePairingDraft();
   const theme = useTheme();
   const search = useSearch();
   const section = parseSettingsSection(search);
   const aiTab = parseAiTab(search);
+  const lastAiTab = useRef(aiTab);
+  useEffect(() => {
+    if (section === "ai") lastAiTab.current = aiTab;
+  }, [section, aiTab]);
   const tabRefs = useRef<Partial<Record<SettingsSection, HTMLButtonElement | null>>>({});
 
   const anyDirty = draft.dirty || rulesDraft.dirty;
@@ -147,7 +152,9 @@ export function SettingsPage() {
     replaceSearch((params) => {
       if (next === DEFAULT_SETTINGS_SECTION) params.delete("section");
       else params.set("section", next);
-      if (next !== "ai") params.delete("tab");
+      if (next === "ai" && lastAiTab.current !== DEFAULT_AI_TAB)
+        params.set("tab", lastAiTab.current);
+      else params.delete("tab");
     });
     if (typeof document !== "undefined") {
       document.querySelector<HTMLElement>("[data-app-scroll]")?.scrollTo({ top: 0 });
@@ -164,9 +171,14 @@ export function SettingsPage() {
 
   function onTabKeyDown(e: KeyboardEvent<HTMLButtonElement>, idx: number) {
     let targetIdx: number | null = null;
-    if (e.key === "ArrowDown" || e.key === "ArrowRight") {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const tabs = SETTINGS_SECTIONS.map((id) => tabRefs.current[id]);
+      const columns = tabs.findIndex((tab) => tab?.offsetTop !== tabs[0]?.offsetTop);
+      const step = columns > 0 ? columns : 1;
+      targetIdx = (idx + (e.key === "ArrowDown" ? step : -step) + tabs.length) % tabs.length;
+    } else if (e.key === "ArrowRight") {
       targetIdx = (idx + 1) % SETTINGS_SECTIONS.length;
-    } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
+    } else if (e.key === "ArrowLeft") {
       targetIdx = (idx - 1 + SETTINGS_SECTIONS.length) % SETTINGS_SECTIONS.length;
     } else if (e.key === "Home") {
       targetIdx = 0;
@@ -476,7 +488,7 @@ export function SettingsPage() {
               />
             )}
 
-            {section === "tokens" && <ApiTokensCard />}
+            {section === "tokens" && <ApiTokensCard pairing={pairing} />}
 
             {section === "system" && (
               <Tile
@@ -602,6 +614,7 @@ export function SettingsPage() {
             onDiscard={() => {
               draft.reset();
               rulesDraft.reset();
+              requestAnimationFrame(() => tabRefs.current[section]?.focus());
             }}
             onReloadLatest={() => {
               if (draft.feedback?.kind === "conflict") draft.reloadLatest();

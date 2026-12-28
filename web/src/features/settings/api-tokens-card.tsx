@@ -4,7 +4,9 @@ import { API_SCOPES, type ApiScope } from "@server/domain/types";
 import { type FormEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApiTokens, useCreateApiToken, useRevokeApiToken } from "@/api";
+import { AlertBannerCard } from "@/components/cards/alert-banner-card";
 import { Checkbox } from "@/components/controls";
+import { AlertDialog } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { HueTag } from "@/components/ui/hue-tag";
@@ -33,7 +35,16 @@ function bytesToBase64Url(bytes: Uint8Array): string {
   return bytesToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-export function ApiTokensCard() {
+// Keep only manually entered pairing fields while switching settings sections.
+// Generated test keys and one-time secrets still disappear on unmount.
+export function usePairingDraft() {
+  const [name, setName] = useState("");
+  const [pubKey, setPubKey] = useState("");
+  const [scopes, setScopes] = useState<Set<ApiScope>>(() => new Set(DEFAULT_APP_SCOPES));
+  return { name, setName, pubKey, setPubKey, scopes, setScopes };
+}
+
+export function ApiTokensCard({ pairing }: { pairing: ReturnType<typeof usePairingDraft> }) {
   const { t } = useTranslation();
   const toast = useToast();
   const copy = useCopy();
@@ -44,15 +55,16 @@ export function ApiTokensCard() {
   const create = useCreateApiToken();
   const revoke = useRevokeApiToken();
 
-  const [name, setName] = useState("");
-  const [pubKey, setPubKey] = useState("");
-  const [scopes, setScopes] = useState<Set<ApiScope>>(() => new Set(DEFAULT_APP_SCOPES));
+  const { name, setName, pubKey: manualKey, setPubKey, scopes, setScopes } = pairing;
+  const [target, setTarget] = useState<{ id: string; name: string } | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [newlyCreated, setNewlyCreated] = useState<CreatedApiToken | null>(null);
   // Private half of a generated test keypair; never sent to the server. Shown once
   // next to the issued token, because every /api/v1 request must be signed with it.
   const [testKey, setTestKey] = useState<{ publicKey: string; privateKey: string } | null>(null);
   const [createdPrivateKey, setCreatedPrivateKey] = useState<string | null>(null);
+
+  const pubKey = testKey?.publicKey ?? manualKey;
 
   function dismissSecrets() {
     setRevealed(false);
@@ -81,7 +93,7 @@ export function ApiTokensCard() {
       (await crypto.subtle.exportKey("pkcs8", pair.privateKey)) as ArrayBuffer,
     );
     const publicKey = bytesToBase64Url(raw);
-    setPubKey(publicKey);
+    setPubKey("");
     setTestKey({ publicKey, privateKey: bytesToBase64(pkcs8) });
     toast({ title: t("settings.tokens.demoKeyGenerated"), status: "normal" });
   }
@@ -296,6 +308,14 @@ export function ApiTokensCard() {
 
       {listQuery.isPending ? (
         <p className="m-0 text-[13px] text-glaze-subtle">{t("common.loading")}</p>
+      ) : listQuery.isError ? (
+        <AlertBannerCard
+          tone="coral"
+          title={t("settings.tokens.listFailed")}
+          description={listQuery.error.message}
+          actionLabel={t("common.retry")}
+          onAction={() => void listQuery.refetch()}
+        />
       ) : items.length === 0 ? (
         <p className="m-0 text-[13px] text-glaze-muted">{t("settings.tokens.empty")}</p>
       ) : (
@@ -309,7 +329,9 @@ export function ApiTokensCard() {
               >
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[14px] font-semibold text-glaze-ink">{tk.name}</span>
+                    <span className="text-[14px] font-semibold text-glaze-ink [overflow-wrap:anywhere]">
+                      {tk.name}
+                    </span>
                     <code className="font-glaze-mono text-[12px] text-glaze-muted">
                       {tk.tokenPrefix}…
                     </code>
@@ -340,7 +362,8 @@ export function ApiTokensCard() {
                     variant="danger"
                     size="sm"
                     disabled={revoke.isPending}
-                    onClick={() => void handleRevoke(tk.id)}
+                    aria-label={t("settings.tokens.revokeDevice", { name: tk.name })}
+                    onClick={() => setTarget({ id: tk.id, name: tk.name })}
                   >
                     <Trash size={14} weight="bold" aria-hidden="true" />
                     {t("settings.tokens.revokeBtn")}
@@ -351,6 +374,25 @@ export function ApiTokensCard() {
           })}
         </ul>
       )}
+      <AlertDialog
+        open={target !== null}
+        onOpenChange={(open) => {
+          if (!open) setTarget(null);
+        }}
+        title={t("settings.tokens.revokeTitle")}
+        description={
+          <span className="[overflow-wrap:anywhere]">
+            {t("settings.tokens.revokeDesc", { name: target?.name ?? "" })}
+          </span>
+        }
+        cancelLabel={t("messages.cancel")}
+        confirmLabel={t("settings.tokens.revokeBtn")}
+        onConfirm={() => {
+          if (!target || revoke.isPending) return;
+          setTarget(null);
+          void handleRevoke(target.id);
+        }}
+      />
     </Tile>
   );
 }

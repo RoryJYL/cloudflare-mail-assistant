@@ -89,7 +89,7 @@ export function usePolicyDraft<K extends PolicyKind>(
         setErrors((prev) => (Object.keys(prev).length ? validate(next) : prev));
         return next;
       });
-      setFeedback((f) => (f?.kind === "saved" ? null : f));
+      setFeedback((f) => (f?.kind === "saved" || f?.kind === "invalid" ? null : f));
     },
     [validate],
   );

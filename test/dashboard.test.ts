@@ -182,9 +182,32 @@ describe("handleDashboard", () => {
     const { deps } = makeDeps();
     const page = await handleDashboard(new Request("https://x/dashboard/"), deps);
     expect(page?.status).toBe(403);
-    expect(await page?.text()).not.toContain("<form");
+    const html = await page?.text();
+    expect(html).not.toContain("<form");
+    expect(html).toContain('<a href="">重试</a>');
+    expect(page?.headers.get("cache-control")).toBe("no-store");
+    expect(page?.headers.get("content-security-policy")).toContain("default-src 'none'");
     const api = await handleDashboard(new Request("https://x/dashboard/api/stats"), deps);
     expect(api?.status).toBe(403);
+  });
+
+  it("keeps mailbox data out of the localized Access retry page", async () => {
+    const { deps } = makeDeps();
+    const res = await handleDashboard(
+      new Request("https://x/dashboard/messages?q=private-term", {
+        headers: { "Accept-Language": "en-US,en" },
+      }),
+      deps,
+    );
+    expect(res?.status).toBe(403);
+    const html = await res?.text();
+    expect(html).toContain("Try again");
+    expect(html).not.toContain("private-term");
+    const asset = await handleDashboard(
+      new Request("https://x/dashboard/assets/app-12345678.js"),
+      deps,
+    );
+    expect(asset?.headers.get("content-type")).toContain("text/plain");
   });
 
   it("旧的令牌登录入口已移除", async () => {

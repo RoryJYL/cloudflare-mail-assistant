@@ -1,4 +1,5 @@
 import { Archive, EnvelopeSimple, EnvelopeSimpleOpen, Trash } from "@phosphor-icons/react";
+import { MAIL_BATCH_LIMIT } from "@server/api/contract";
 import type { V1MessageSummaryDto } from "@server/api/dto";
 import { useTranslation } from "react-i18next";
 import type { useBatchMessages } from "@/api";
@@ -23,9 +24,10 @@ export function SelectionBar({
   const toast = useToast();
   const pending = batch.isPending;
   if (!selected.length) return null;
+  const overLimit = selected.length > MAIL_BATCH_LIMIT;
   const { read, archive } = selectionActions(selected);
   async function run({ op, ids }: typeof read | typeof archive) {
-    if (!ids.length || pending) return;
+    if (!ids.length || pending || overLimit) return;
     try {
       const res = await batch.mutateAsync({ ids, op });
       onClear();
@@ -53,34 +55,40 @@ export function SelectionBar({
           {t("messages.clearSelection")}
         </Button>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 max-sm:w-full max-sm:[&_button]:flex-auto max-sm:[&_button]:px-2 max-[430px]:[&_svg]:hidden">
-        {inbound && (
+      {overLimit ? (
+        <span role="alert" className="text-xs font-medium text-glaze-danger-fg">
+          {t("messages.batchLimit", { limit: MAIL_BATCH_LIMIT })}
+        </span>
+      ) : (
+        <div className="flex flex-wrap items-center gap-1.5 max-sm:w-full max-sm:[&_button]:flex-auto max-sm:[&_button]:px-2 max-[430px]:[&_svg]:hidden">
+          {inbound && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={pending}
+              onClick={() => void run(read)}
+            >
+              <ReadIcon size={14} weight="bold" aria-hidden="true" />
+              {read.op === "mark_read" ? t("mailbox.markRead") : t("mailbox.markUnread")}
+            </Button>
+          )}
           <Button
             type="button"
             variant="secondary"
             size="sm"
             disabled={pending}
-            onClick={() => void run(read)}
+            onClick={() => void run(archive)}
           >
-            <ReadIcon size={14} weight="bold" aria-hidden="true" />
-            {read.op === "mark_read" ? t("mailbox.markRead") : t("mailbox.markUnread")}
+            <Archive size={14} weight="bold" aria-hidden="true" />
+            {archive.op === "archive" ? t("mailbox.archive") : t("mailbox.unarchive")}
           </Button>
-        )}
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={pending}
-          onClick={() => void run(archive)}
-        >
-          <Archive size={14} weight="bold" aria-hidden="true" />
-          {archive.op === "archive" ? t("mailbox.archive") : t("mailbox.unarchive")}
-        </Button>
-        <Button type="button" variant="danger" size="sm" disabled={pending} onClick={onDelete}>
-          <Trash size={14} weight="bold" aria-hidden="true" />
-          {t("messages.deleteSelected")}
-        </Button>
-      </div>
+          <Button type="button" variant="danger" size="sm" disabled={pending} onClick={onDelete}>
+            <Trash size={14} weight="bold" aria-hidden="true" />
+            {t("messages.deleteSelected")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

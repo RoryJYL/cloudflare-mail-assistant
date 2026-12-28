@@ -31,12 +31,13 @@ export const CONFIG_NAV_ITEMS: NavItem[] = [{ page: "settings", icon: GearSix }]
 
 export const NAV_ITEMS: NavItem[] = [...MAILBOX_NAV_ITEMS, ...CONFIG_NAV_ITEMS];
 
-function onNav(e: MouseEvent<HTMLElement>, to: string, after?: () => void) {
+function onNav(e: MouseEvent<HTMLElement>, to: string | null, after?: () => void) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
     return;
   }
   e.preventDefault();
-  navigate(to);
+  if (to) navigate(to);
+  else document.getElementById("main")?.focus();
   after?.();
 }
 
@@ -83,7 +84,11 @@ export function NavList({ current }: { current: Page }) {
             title={badgeLabel || undefined}
             active={active}
             size="lg"
-            onClick={(e) => onNav(e, PAGE_PATH[page], () => setOpenMobile(false))}
+            onClick={(e) =>
+              onNav(e, active && page === "settings" ? null : PAGE_PATH[page], () =>
+                setOpenMobile(false),
+              )
+            }
           >
             <Icon size={18} weight={active ? "fill" : "duotone"} />
             <span className="flex-1">{label}</span>

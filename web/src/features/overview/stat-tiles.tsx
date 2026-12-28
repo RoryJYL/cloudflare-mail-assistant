@@ -86,5 +86,5 @@ export function StatTiles({ stats }: { stats: StatsResponse | undefined }) {
     },
   ];
 
-  return <KpiStripCard metrics={metrics} tone="white" />;
+  return <KpiStripCard metrics={metrics} hint={t("overview.kpi.scope")} tone="white" />;
 }

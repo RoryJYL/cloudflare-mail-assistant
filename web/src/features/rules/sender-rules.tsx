@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash } from "@phosphor-icons/react";
 import type { SenderRule } from "@server/policy/schema";
 import { cn } from "cn";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Select, type SelectOption } from "@/components/controls";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,16 @@ export function SenderRules({ rules, hits, errors, onChange }: SenderRulesProps)
   const { t, i18n } = useTranslation();
   const locale = resolveLocale(i18n.language);
 
+  const addRef = useRef<HTMLButtonElement>(null);
+
+  function focusRule(rule: SenderRule | undefined) {
+    requestAnimationFrame(() => {
+      const target = rule ? document.getElementById(`rule-value-${rule.id}`) : addRef.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "center" });
+    });
+  }
+
   const matchOptions: SelectOption[] = [
     { value: "domain", label: t("rules.matchDomain") },
     { value: "address", label: t("rules.matchAddress") },
@@ -52,6 +63,7 @@ export function SenderRules({ rules, hits, errors, onChange }: SenderRulesProps)
     const [r] = next.splice(i, 1);
     if (r) next.splice(i + by, 0, r);
     onChange(next);
+    focusRule(r);
   };
 
   return (
@@ -100,7 +112,9 @@ export function SenderRules({ rules, hits, errors, onChange }: SenderRulesProps)
 
                   <div className="flex min-w-[170px] flex-1 basis-[180px] flex-col gap-1">
                     <Input
-                      aria-label={`${label} · ${placeholders[r.match]}`}
+                      id={`rule-value-${r.id}`}
+                      aria-label={`${label} · ${matchOptions.find((o) => o.value === r.match)?.label}`}
+                      aria-describedby={err("value") ? `rule-error-${r.id}` : undefined}
                       value={r.value}
                       placeholder={placeholders[r.match]}
                       spellCheck={false}
@@ -110,7 +124,11 @@ export function SenderRules({ rules, hits, errors, onChange }: SenderRulesProps)
                       onChange={(e) => patch(i, { value: e.target.value })}
                     />
                     {err("value") && (
-                      <p role="alert" className="m-0 text-[12px] font-medium text-glaze-danger-fg">
+                      <p
+                        id={`rule-error-${r.id}`}
+                        role="alert"
+                        className="m-0 text-[12px] font-medium text-glaze-danger-fg"
+                      >
                         {err("value")}
                       </p>
                     )}
@@ -171,7 +189,10 @@ export function SenderRules({ rules, hits, errors, onChange }: SenderRulesProps)
                       variant="ghost"
                       size="icon"
                       aria-label={t("rules.deleteRule", { label })}
-                      onClick={() => onChange(rules.filter((_, j) => j !== i))}
+                      onClick={() => {
+                        onChange(rules.filter((_, j) => j !== i));
+                        focusRule(rules[i + 1] ?? rules[i - 1]);
+                      }}
                       className="h-8 w-8 text-glaze-subtle hover:text-glaze-danger-fg"
                     >
                       <Trash aria-hidden="true" size={14} weight="bold" />
@@ -185,7 +206,16 @@ export function SenderRules({ rules, hits, errors, onChange }: SenderRulesProps)
       )}
 
       <div>
-        <Button variant="secondary" size="sm" onClick={() => onChange([...rules, newRule()])}>
+        <Button
+          variant="secondary"
+          size="sm"
+          ref={addRef}
+          onClick={() => {
+            const rule = newRule();
+            onChange([...rules, rule]);
+            focusRule(rule);
+          }}
+        >
           <Plus aria-hidden="true" size={15} weight="bold" />
           {t("rules.addRule")}
         </Button>

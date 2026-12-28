@@ -23,6 +23,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
+import { formatAddressList, parseAddressList } from "./recipients";
 
 export interface ComposeSeed {
   draft?: DraftRecord;
@@ -34,43 +35,7 @@ export interface ComposeSeed {
   textBody?: string;
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 class RecipientFormatError extends Error {}
-
-function formatAddressList(list: MailAddress[] | undefined): string {
-  if (!list?.length) return "";
-  return list.map((a) => (a.name ? `${a.name} <${a.address}>` : a.address)).join(", ");
-}
-
-function parseAddressList(raw: string): { valid: MailAddress[]; invalid: boolean } {
-  const parts = raw
-    .split(/[,;，；]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const valid: MailAddress[] = [];
-  let invalid = false;
-  for (const part of parts) {
-    const bracket = /^(.*)<([^>]+)>$/.exec(part);
-    if (bracket?.[2]) {
-      const name = bracket[1]?.trim().replace(/^"|"$/g, "");
-      const addr = bracket[2].trim().toLowerCase();
-      if (!EMAIL_RE.test(addr)) {
-        invalid = true;
-        continue;
-      }
-      valid.push(name ? { address: addr, name } : { address: addr });
-    } else {
-      const addr = part.toLowerCase();
-      if (!EMAIL_RE.test(addr)) {
-        invalid = true;
-        continue;
-      }
-      valid.push({ address: addr });
-    }
-  }
-  return { valid, invalid: invalid || Boolean(raw.trim() && !valid.length) };
-}
 
 export function ComposeDialog({
   open,
@@ -218,18 +183,19 @@ export function ComposeDialog({
     };
   }
 
+  function addressError(parsed: ReturnType<typeof parseAddressList>, cc = false) {
+    if (parsed.tooMany) return t("mailbox.compose.tooMany");
+    return cc ? t("mailbox.compose.invalidCc") : t("mailbox.compose.invalidRecipient");
+  }
+
   function checkRecipientsFormat(required = false): boolean {
     const to = parseAddressList(toInput);
     const cc = parseAddressList(ccInput);
     const invalidTo = to.invalid || (required && !to.valid.length);
     setToError(
-      to.invalid
-        ? t("mailbox.compose.invalidRecipient")
-        : invalidTo
-          ? t("mailbox.compose.missingRecipient")
-          : null,
+      to.invalid ? addressError(to) : invalidTo ? t("mailbox.compose.missingRecipient") : null,
     );
-    setCcError(cc.invalid ? t("mailbox.compose.invalidCc") : null);
+    setCcError(cc.invalid ? addressError(cc, true) : null);
     if (invalidTo) toRef.current?.focus();
     else if (cc.invalid) ccRef.current?.focus();
     return !invalidTo && !cc.invalid;
@@ -433,7 +399,7 @@ export function ComposeDialog({
               onBlur={() => {
                 if (!toInput.trim()) return;
                 const p = parseAddressList(toInput);
-                if (!p.valid.length || p.invalid) setToError(t("mailbox.compose.invalidRecipient"));
+                if (p.invalid) setToError(addressError(p));
               }}
             />
             {toError && (
@@ -463,8 +429,8 @@ export function ComposeDialog({
                 spellCheck={false}
                 value={ccInput}
                 onBlur={() => {
-                  if (ccInput.trim() && parseAddressList(ccInput).invalid)
-                    setCcError(t("mailbox.compose.invalidCc"));
+                  const cc = parseAddressList(ccInput);
+                  if (cc.invalid) setCcError(addressError(cc, true));
                 }}
                 placeholder={t("mailbox.compose.toPlaceholder")}
                 onChange={(e) => {
