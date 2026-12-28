@@ -151,3 +151,23 @@ export function rulesTabMatchesDefaults(
     current.reviewHighImportance === defaults.reviewHighImportance
   );
 }
+
+export function needsRetentionConfirmation(current: Settings, saved: Settings) {
+  return current.retentionDays < saved.retentionDays;
+}
+
+export function updateSetting<K extends keyof Settings>(
+  current: Settings,
+  key: K,
+  value: Settings[K],
+): Settings {
+  const next = { ...current, [key]: value };
+  if (key === "aiGatewayId" && !next.aiGatewayId.trim()) next.aiGatewayCollectLog = false;
+  return next;
+}
+
+export function changedRuleTabs(current: Rules, saved: Rules): RulesSubTab[] {
+  return AI_TABS.filter(
+    (tab): tab is RulesSubTab => tab !== "models" && !rulesTabMatchesDefaults(tab, current, saved),
+  );
+}

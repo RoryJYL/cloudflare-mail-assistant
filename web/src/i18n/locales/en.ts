@@ -332,6 +332,25 @@ export const en: TranslationDict = {
     },
   },
   settings: {
+    lastSaved: "Last saved {{time}}",
+    activeTheme: "Currently {{mode}}",
+    retentionTitle: "Shorten mail retention?",
+    retentionWarning:
+      "Retention will change from {{before}} to {{after}} days. The next cleanup permanently deletes older unstarred incoming mail, original files and closed tasks.",
+    partialSave: "Settings saved. Review the error and retry saving the rules.",
+    deliveryHelp: {
+      summary:
+        "{{destination}} receives one summary with the original email attached as an .eml file.",
+      both: "{{destination}} receives two emails, the summary and the original message.",
+      forward: "{{destination}} receives only the original email with its original sender name.",
+    },
+    modeHelp: {
+      tiered: "The fast model classifies first. The LLM reviews uncertain or high-risk messages.",
+      llm: "Only the LLM classifies messages. The fast model and its text limit are inactive.",
+      clairic: "Only the fast model classifies messages. AI Glance still uses the LLM.",
+    },
+    manualGlance: "You can still refresh AI Glance manually when automatic updates are off.",
+
     loading: "Loading settings…",
     loadFailed: "Failed to load settings",
     navAria: "Settings sections",
@@ -345,6 +364,8 @@ export const en: TranslationDict = {
     },
     unsavedDotLabel: "Unsaved changes",
     errorDotLabel: "Has validation errors",
+    restoreModel: "Use default model",
+    restoreModelLabel: "Reset {{label}} to default",
     restoreSectionDefaults: "Reset section",
     aiTabModels: "Models & Gateway",
     preferencesTitle: "Preferences",
@@ -357,7 +378,8 @@ export const en: TranslationDict = {
     deliveryTitle: "Email Delivery",
     deliveryDesc: "Configure forwarding format and sender display name.",
     deliveryMode: "Forwarding format",
-    deliveryTip: "Emails over 10 MB automatically fall back to raw forwarding.",
+    deliveryTip:
+      "Above 10 MB, the summary and original are sent separately. If a summary is unavailable, only the original is forwarded.",
     deliverySummary: "Summary + .eml Attachment",
     deliveryBoth: "Summary + Raw Forward",
     deliveryForward: "Raw Forward Only",
@@ -370,7 +392,7 @@ export const en: TranslationDict = {
     modeTiered: "Dual-AI (Recommended)",
     modeLlm: "LLM Only",
     modeClairic: "Fast AI Only",
-    llmModel: "Review LLM Model",
+    llmModel: "LLM model ID",
     clairicModel: "Fast Extraction Model",
     llmMaxChars: "LLM Max Body Length",
     llmMaxCharsHint: "Truncates longer bodies; higher limits use more neurons",
@@ -397,7 +419,7 @@ export const en: TranslationDict = {
     retentionHint:
       "Daily cleanup removes expired incoming mail, original files and closed tasks. Sent and starred messages are kept.",
     unitDays: "days",
-    readonlyTitle: "Read-Only Bindings (wrangler.jsonc)",
+    readonlyTitle: "Deployment (read-only)",
     roDestination: "Destination Inbox",
     roSender: "Sender Address",
     roTimezone: "Timezone",
@@ -405,12 +427,19 @@ export const en: TranslationDict = {
     roAccess: "Access Team Domain",
     notConfigured: "Not configured",
     telegram: {
+      setupChat: "Message the bot, choose Find Chat ID, set TELEGRAM_CHAT_ID and redeploy.",
+      setupBot: "Set TELEGRAM_BOT_TOKEN in Worker secrets, then check the connection again.",
+      quietInactive: "Enable Focus mail alerts to configure silent delivery.",
+      recheck: "Check connection",
+      testConfirm:
+        "@{{bot}} will send a sample verification code to chat {{chat}} now. This may ring even when push alerts are off.",
+      sendTest: "Send test alert",
+      copyId: "Copy chat ID for {{name}}",
+
       title: "Telegram Push",
       checking: "Checking…",
       connected: "Connected",
       disconnected: "Not Connected",
-      setupTip:
-        "1. Run npx wrangler secret put TELEGRAM_BOT_TOKEN. 2. Message the bot and click Find Chat ID to copy into wrangler.jsonc. 3. Send a test message.",
       statusError: "Status check failed: {{message}}",
       pushInstant: "Push Focus mail alerts",
       pushInstantDesc: "Tap a hidden verification code to reveal it.",
@@ -427,11 +456,32 @@ export const en: TranslationDict = {
       copiedChatId: "Copied Chat ID",
     },
     tokens: {
-      title: "App Device Pairing & Signed Tokens (MAIL-SIG-V1)",
-      desc: "Issue API tokens bound to a device P-256 public key. Every /api/v1 request requires an ECDSA signature from the device private key.",
+      read: "Read mail",
+      write: "Manage mail",
+      send: "Send mail",
+      readPolicy: "Read settings and rules",
+      writePolicy: "Edit settings and rules",
+      admin: "Administrator",
+      adminHint:
+        "Administrators have every permission, including issuing and revoking device tokens. Clearing other boxes does not limit administrator access.",
+      selectScope: "Select at least one permission.",
+      generateError: "Could not generate a test key. Check browser support for Web Crypto.",
+      useDeviceKey: "Use device key",
+      keyHint:
+        "Paste the device’s uncompressed 65-byte public key in Base64URL format. Never paste a private key.",
+      keyError: "Expected an 87-character Base64URL public key starting with B.",
+      demoHint: "Using a local test keypair. Switching sections clears it.",
+      secretHint:
+        "Paired {{name}}. Store these credentials safely before closing. They cannot be shown again.",
+      expired: "Expired",
+      createdAt: "Issued {{time}}",
+      expiresAt: "Expires {{time}}",
+
+      title: "Device pairing and tokens",
+      desc: "Each device uses its own token and signs API requests with its private key. Grant only the permissions it needs.",
       nameLabel: "Device Name",
       namePlaceholder: "e.g. My iPhone 17 Pro",
-      pubKeyLabel: "Device P-256 Public Key (65-byte uncompressed Base64URL)",
+      pubKeyLabel: "Device P-256 public key",
       pubKeyPlaceholder: "B...",
       generateDemoKey: "Generate Test Keypair",
       demoKeyGenerated:
@@ -444,7 +494,7 @@ export const en: TranslationDict = {
       dismiss: "Saved, dismiss",
       copyToken: "Copy API token",
       copyPrivateKey: "Copy test private key",
-      createdTitle: "Copy and store this token now (shown only once)",
+      createdTitle: "Save device credentials",
       copiedToken: "Copied API token",
       testPrivateKeyTitle:
         "Test private key (PKCS#8, base64). Shown only once; sign requests with it",

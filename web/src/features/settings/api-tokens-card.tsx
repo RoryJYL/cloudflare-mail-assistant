@@ -1,12 +1,13 @@
-import { Copy, Key, Plus, Trash } from "@phosphor-icons/react";
+import { Copy, Plus, Trash } from "@phosphor-icons/react";
 import type { CreatedApiToken } from "@server/api/contract";
 import { API_SCOPES, type ApiScope } from "@server/domain/types";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApiTokens, useCreateApiToken, useRevokeApiToken } from "@/api";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
 import { Checkbox } from "@/components/controls";
 import { AlertDialog } from "@/components/dialogs";
+import * as Alert from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { HueTag } from "@/components/ui/hue-tag";
@@ -16,6 +17,8 @@ import { Tile } from "@/components/ui/tile";
 import { useToast } from "@/components/ui/toast";
 import { useDateFormat } from "@/lib/format";
 import { useCopy } from "@/lib/use-copy";
+
+import { tokenStatus, validPublicKeyFormat } from "./token-fields";
 
 const DEFAULT_APP_SCOPES: ApiScope[] = [
   "mail:read",
@@ -65,6 +68,17 @@ export function ApiTokensCard({ pairing }: { pairing: ReturnType<typeof usePairi
   const [createdPrivateKey, setCreatedPrivateKey] = useState<string | null>(null);
 
   const pubKey = testKey?.publicKey ?? manualKey;
+  const [generating, setGenerating] = useState(false);
+  const invalidKey = !!pubKey.trim() && !validPublicKeyFormat(pubKey);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const labels: Record<ApiScope, string> = {
+    "mail:read": t("settings.tokens.read"),
+    "mail:write": t("settings.tokens.write"),
+    "mail:send": t("settings.tokens.send"),
+    "policy:read": t("settings.tokens.readPolicy"),
+    "policy:write": t("settings.tokens.writePolicy"),
+    admin: t("settings.tokens.admin"),
+  };
 
   function dismissSecrets() {
     setRevealed(false);
@@ -82,25 +96,40 @@ export function ApiTokensCard({ pairing }: { pairing: ReturnType<typeof usePairi
   }
 
   async function generateTestKey() {
-    const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
-      "sign",
-      "verify",
-    ])) as CryptoKeyPair;
-    const raw = new Uint8Array(
-      (await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer,
-    );
-    const pkcs8 = new Uint8Array(
-      (await crypto.subtle.exportKey("pkcs8", pair.privateKey)) as ArrayBuffer,
-    );
-    const publicKey = bytesToBase64Url(raw);
-    setPubKey("");
-    setTestKey({ publicKey, privateKey: bytesToBase64(pkcs8) });
-    toast({ title: t("settings.tokens.demoKeyGenerated"), status: "normal" });
+    setGenerating(true);
+    try {
+      const pair = (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, [
+        "sign",
+        "verify",
+      ])) as CryptoKeyPair;
+      const raw = new Uint8Array(
+        (await crypto.subtle.exportKey("raw", pair.publicKey)) as ArrayBuffer,
+      );
+      const pkcs8 = new Uint8Array(
+        (await crypto.subtle.exportKey("pkcs8", pair.privateKey)) as ArrayBuffer,
+      );
+      const publicKey = bytesToBase64Url(raw);
+      setTestKey({ publicKey, privateKey: bytesToBase64(pkcs8) });
+      toast({ title: t("settings.tokens.demoKeyGenerated"), status: "normal" });
+    } catch {
+      toast({ title: t("settings.tokens.generateError"), status: "error" });
+    } finally {
+      setGenerating(false);
+    }
   }
 
   async function handleCreate(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!name.trim() || !pubKey.trim() || scopes.size === 0) return;
+    if (
+      invalidKey ||
+      generating ||
+      create.isPending ||
+      newlyCreated ||
+      !name.trim() ||
+      !pubKey.trim() ||
+      scopes.size === 0
+    )
+      return;
     try {
       const res = await create.mutateAsync({
         name: name.trim(),
@@ -114,6 +143,7 @@ export function ApiTokensCard({ pairing }: { pairing: ReturnType<typeof usePairi
         testKey && testKey.publicKey === pubKey.trim() ? testKey.privateKey : null,
       );
       setTestKey(null);
+      toggleScope("admin", false);
       setName("");
       setPubKey("");
     } catch (err) {
@@ -167,9 +197,11 @@ export function ApiTokensCard({ pairing }: { pairing: ReturnType<typeof usePairi
         method="post"
         onSubmit={handleCreate}
         aria-labelledby="h-api-tokens"
-        className="flex flex-col gap-4 rounded-inner bg-glaze-soft p-4"
+        inert={create.isPending}
+        aria-busy={create.isPending}
+        className="@container flex flex-col gap-4 rounded-inner bg-glaze-soft p-4"
       >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 @min-[740px]:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
           <Field>
             <FieldLabel htmlFor={`${formId}-name`}>{t("settings.tokens.nameLabel")}</FieldLabel>
             <Input
@@ -185,20 +217,30 @@ export function ApiTokensCard({ pairing }: { pairing: ReturnType<typeof usePairi
           </Field>
 
           <Field>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
               <FieldLabel htmlFor={`${formId}-pubkey`}>
                 {t("settings.tokens.pubKeyLabel")}
               </FieldLabel>
               <button
                 type="button"
-                onClick={() => void generateTestKey()}
+                disabled={generating}
+                onClick={() => {
+                  if (testKey) {
+                    setTestKey(null);
+                    inputRef.current?.focus();
+                  } else void generateTestKey();
+                }}
                 className="min-h-7 cursor-pointer text-[11.5px] font-semibold text-glaze-active-icon hover:underline"
               >
-                {t("settings.tokens.generateDemoKey")}
+                {t(testKey ? "settings.tokens.useDeviceKey" : "settings.tokens.generateDemoKey")}
               </button>
             </div>
             <Input
               id={`${formId}-pubkey`}
+              ref={inputRef}
+              readOnly={!!testKey || generating}
+              aria-invalid={invalidKey || undefined}
+              aria-describedby={`${formId}-hint`}
               name="devicePublicKey"
               surface="white"
               required
@@ -212,23 +254,51 @@ export function ApiTokensCard({ pairing }: { pairing: ReturnType<typeof usePairi
                 setPubKey(e.target.value);
               }}
             />
+            <p
+              id={`${formId}-hint`}
+              className={
+                invalidKey ? "m-0 text-xs text-glaze-danger-fg" : "m-0 text-xs text-glaze-muted"
+              }
+            >
+              {t(
+                invalidKey
+                  ? "settings.tokens.keyError"
+                  : testKey
+                    ? "settings.tokens.demoHint"
+                    : "settings.tokens.keyHint",
+              )}
+            </p>
           </Field>
         </div>
 
-        <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+        <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
           <legend className="mb-1 text-[12.5px] font-semibold text-glaze-ink">
             {t("settings.tokens.scopesLabel")}
           </legend>
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="grid grid-cols-1 gap-x-3 @min-[340px]:grid-cols-2 @min-[640px]:grid-cols-3">
             {API_SCOPES.map((scope) => (
               <Checkbox
                 key={scope}
                 checked={scopes.has(scope)}
                 onCheckedChange={(checked) => toggleScope(scope, Boolean(checked))}
-                label={scope}
+                label={labels[scope]}
+                description={scope}
               />
             ))}
           </div>
+          {scopes.size === 0 && (
+            <p role="alert" className="m-0 text-xs text-glaze-danger-fg">
+              {t("settings.tokens.selectScope")}
+            </p>
+          )}
+          {scopes.has("admin") && (
+            <p
+              role="status"
+              className="m-0 rounded-inner bg-glaze-warn-bg p-3 text-xs text-glaze-warn-fg"
+            >
+              {t("settings.tokens.adminHint")}
+            </p>
+          )}
         </fieldset>
 
         <div className="flex justify-end">
@@ -236,7 +306,14 @@ export function ApiTokensCard({ pairing }: { pairing: ReturnType<typeof usePairi
             type="submit"
             variant="primary"
             size="sm"
-            disabled={create.isPending || !name.trim() || !pubKey.trim() || scopes.size === 0}
+            disabled={
+              create.isPending ||
+              invalidKey ||
+              generating ||
+              !name.trim() ||
+              !pubKey.trim() ||
+              scopes.size === 0
+            }
           >
             <Plus size={14} weight="bold" aria-hidden="true" />
             {create.isPending ? t("settings.tokens.creatingBtn") : t("settings.tokens.createBtn")}
@@ -244,66 +321,72 @@ export function ApiTokensCard({ pairing }: { pairing: ReturnType<typeof usePairi
         </div>
       </form>
 
+      {create.isPending && (
+        <Alert.AlertDialog open>
+          <Alert.AlertDialogContent>
+            <Alert.AlertDialogTitle>{t("settings.tokens.creatingBtn")}</Alert.AlertDialogTitle>
+          </Alert.AlertDialogContent>
+        </Alert.AlertDialog>
+      )}
       {newlyCreated && (
-        <div className="flex flex-col gap-2 rounded-inner border border-glaze-accent/40 bg-glaze-active-bg p-4">
-          <span
-            role="status"
-            className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-glaze-active-fg"
-          >
-            <Key size={15} weight="fill" aria-hidden="true" />
-            {t("settings.tokens.createdTitle")}
-          </span>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <code className="rounded bg-glaze-popup px-3 py-1.5 font-glaze-mono text-[12.5px] font-semibold text-glaze-ink [overflow-wrap:anywhere]">
-              {revealed ? newlyCreated.token : "••••••••••••"}
-            </code>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => void copy(newlyCreated.token, t("settings.tokens.copiedToken"))}
-            >
-              <Copy size={14} weight="bold" aria-hidden="true" />
-              {t("settings.tokens.copyToken")}
-            </Button>
-          </div>
-          {createdPrivateKey && (
-            <>
-              <span className="mt-1 text-[12.5px] font-bold text-glaze-active-fg">
-                {t("settings.tokens.testPrivateKeyTitle")}
-              </span>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <code className="min-w-0 flex-1 rounded bg-glaze-popup px-3 py-1.5 font-glaze-mono text-[12px] text-glaze-ink [overflow-wrap:anywhere]">
-                  {revealed ? createdPrivateKey : "••••••••••••"}
-                </code>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() =>
-                    void copy(createdPrivateKey, t("settings.tokens.copiedPrivateKey"))
-                  }
-                >
-                  <Copy size={14} weight="bold" aria-hidden="true" />
-                  {t("settings.tokens.copyPrivateKey")}
-                </Button>
-              </div>
-            </>
-          )}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setRevealed((v) => !v)}
-            >
-              {revealed ? t("settings.tokens.mask") : t("settings.tokens.reveal")}
-            </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={dismissSecrets}>
-              {t("settings.tokens.dismiss")}
-            </Button>
-          </div>
-        </div>
+        <Alert.AlertDialog open>
+          <Alert.AlertDialogContent className="flex flex-col gap-3 max-sm:p-4">
+            <Alert.AlertDialogTitle>{t("settings.tokens.createdTitle")}</Alert.AlertDialogTitle>
+            <Alert.AlertDialogDescription className="[overflow-wrap:anywhere]">
+              {t("settings.tokens.secretHint", { name: newlyCreated.name })}
+            </Alert.AlertDialogDescription>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <code className="rounded bg-glaze-popup px-3 py-1.5 font-glaze-mono text-[12.5px] font-semibold text-glaze-ink [overflow-wrap:anywhere]">
+                {revealed ? newlyCreated.token : "••••••••••••"}
+              </code>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void copy(newlyCreated.token, t("settings.tokens.copiedToken"))}
+              >
+                <Copy size={14} weight="bold" aria-hidden="true" />
+                {t("settings.tokens.copyToken")}
+              </Button>
+            </div>
+            {createdPrivateKey && (
+              <>
+                <span className="mt-1 text-[12.5px] font-bold text-glaze-active-fg">
+                  {t("settings.tokens.testPrivateKeyTitle")}
+                </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <code className="min-w-0 w-full rounded bg-glaze-popup px-3 py-1.5 font-glaze-mono text-[12px] text-glaze-ink [overflow-wrap:anywhere]">
+                    {revealed ? createdPrivateKey : "••••••••••••"}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      void copy(createdPrivateKey, t("settings.tokens.copiedPrivateKey"))
+                    }
+                  >
+                    <Copy size={14} weight="bold" aria-hidden="true" />
+                    {t("settings.tokens.copyPrivateKey")}
+                  </Button>
+                </div>
+              </>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setRevealed((v) => !v)}
+              >
+                {revealed ? t("settings.tokens.mask") : t("settings.tokens.reveal")}
+              </Button>
+              <Button type="button" variant="primary" size="sm" onClick={dismissSecrets}>
+                {t("settings.tokens.dismiss")}
+              </Button>
+            </div>
+          </Alert.AlertDialogContent>
+        </Alert.AlertDialog>
       )}
 
       {listQuery.isPending ? (
@@ -321,7 +404,8 @@ export function ApiTokensCard({ pairing }: { pairing: ReturnType<typeof usePairi
       ) : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {items.map((tk) => {
-            const revoked = Boolean(tk.revokedAt);
+            const state = tokenStatus(tk, Date.now());
+            const revoked = state === "revoked";
             return (
               <li
                 key={tk.id}
@@ -335,13 +419,23 @@ export function ApiTokensCard({ pairing }: { pairing: ReturnType<typeof usePairi
                     <code className="font-glaze-mono text-[12px] text-glaze-muted">
                       {tk.tokenPrefix}…
                     </code>
-                    <StatusPill status={revoked ? "disabled" : "normal"} size="sm">
+                    <StatusPill status={state === "active" ? "normal" : "disabled"} size="sm">
                       {revoked
                         ? t("settings.tokens.revokedBadge")
-                        : t("settings.tokens.activeBadge")}
+                        : state === "expired"
+                          ? t("settings.tokens.expired")
+                          : t("settings.tokens.activeBadge")}
                     </StatusPill>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-glaze-subtle">
+                    <span>{t("settings.tokens.createdAt", { time: fmt.short(tk.createdAt) })}</span>
+                    {tk.expiresAt && (
+                      <span>
+                        {t("settings.tokens.expiresAt", { time: fmt.full(tk.expiresAt) })}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-glaze-subtle">
                     {tk.scopes.map((s) => (
                       <HueTag key={s} tone="neutral" size="xs">
                         {s}

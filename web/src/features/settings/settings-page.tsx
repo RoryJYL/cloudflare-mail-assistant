@@ -15,11 +15,12 @@ import {
 import type { PolicyMeta } from "@server/dashboard/contract";
 import type { Settings } from "@server/policy/schema";
 import { cn } from "cn";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRules, useSettings } from "@/api";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
 import { NumberField } from "@/components/controls";
+import { AlertDialog } from "@/components/dialogs";
 import { InfoTip } from "@/components/info-tip";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -27,6 +28,7 @@ import { HueTag } from "@/components/ui/hue-tag";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { Tile } from "@/components/ui/tile";
+import { useToast } from "@/components/ui/toast";
 import { SaveBar } from "@/features/policy/save-bar";
 import { usePolicyDraft } from "@/features/policy/use-policy-draft";
 import { LOCALE_LABELS, type Locale, resolveLocale, SUPPORTED_LOCALES, setLocale } from "@/i18n";
@@ -39,9 +41,11 @@ import {
   type AiTab,
   applyRulesTabDefaults,
   applySectionDefaults,
+  changedRuleTabs,
   DEFAULT_AI_TAB,
   DEFAULT_SETTINGS_SECTION,
   isPolicySection,
+  needsRetentionConfirmation,
   parseAiTab,
   parseSettingsSection,
   rulesTabMatchesDefaults,
@@ -52,6 +56,7 @@ import {
   sectionIsDirty,
   sectionMatchesDefaults,
   tabForRulesError,
+  updateSetting,
 } from "./settings-sections";
 import { TelegramCard } from "./telegram-card";
 
@@ -106,10 +111,14 @@ function PolicySectionMeta({
   const fmt = useDateFormat();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <HueTag hue={meta ? "periwinkle" : "sky"} size="sm">
-        {meta ? t("policy.customConfig") : t("policy.defaultConfig")}
+      <HueTag hue={atDefaults ? "sky" : "periwinkle"} size="sm">
+        {atDefaults ? t("policy.defaultConfig") : t("policy.customConfig")}
       </HueTag>
-      {meta && <span className="text-[12px] text-glaze-muted">{fmt.short(meta.updatedAt)}</span>}
+      {meta && !atDefaults && (
+        <span className="text-[12px] text-glaze-muted">
+          {t("settings.lastSaved", { time: fmt.short(meta.updatedAt) })}
+        </span>
+      )}
       <Button variant="ghost" size="sm" disabled={atDefaults} onClick={onResetDefaults}>
         <ArrowCounterClockwise aria-hidden="true" size={14} weight="bold" />
         {t("settings.restoreSectionDefaults")}
@@ -127,6 +136,9 @@ export function SettingsPage() {
   const rulesDraft = usePolicyDraft("rules", rulesQuery.data, { manageGuard: false });
   const pairing = usePairingDraft();
   const theme = useTheme();
+  const toast = useToast();
+  const [confirmRetention, setConfirmRetention] = useState(false);
+  const saving = draft.saving || rulesDraft.saving;
   const search = useSearch();
   const section = parseSettingsSection(search);
   const aiTab = parseAiTab(search);
@@ -243,10 +255,24 @@ export function SettingsPage() {
   const d = draft.draft;
   if (!d) return null;
   const set = <F extends keyof Settings>(key: F, value: Settings[F]) =>
-    draft.update((s) => ({ ...s, [key]: value }));
+    draft.update((s) => updateSetting(s, key, value));
   const changedSections = SETTINGS_SECTIONS.filter(
     (id) => sectionIsDirty(id, d, query.data.data) || (id === "ai" && rulesDraft.dirty),
   );
+  const changedLabels = changedSections.flatMap((id) => {
+    if (id !== "ai") return [t(`settings.nav.${id}`)];
+    const labels = sectionIsDirty("ai", d, query.data.data) ? [t("settings.aiTabModels")] : [];
+    if (rulesDraft.draft && rulesQuery.data) {
+      const names = {
+        senders: t("rules.tabSenders"),
+        categories: t("rules.tabCategories"),
+        thresholds: t("rules.tabThresholds"),
+      };
+      for (const tab of changedRuleTabs(rulesDraft.draft, rulesQuery.data.data))
+        labels.push(names[tab]);
+    }
+    return labels;
+  });
   const e = draft.errors;
   const ro = query.data.readonly;
 
@@ -277,7 +303,8 @@ export function SettingsPage() {
       ? (rulesDraft.feedback ?? draft.feedback)
       : (draft.feedback ?? rulesDraft.feedback);
 
-  async function handleSaveAll(): Promise<boolean> {
+  async function handleSaveAll(confirmed = false): Promise<boolean> {
+    if (saving) return false;
     if (!draft.dirty && draft.feedback) draft.clearFeedback();
     if (!rulesDraft.dirty && rulesDraft.feedback) rulesDraft.clearFeedback();
 
@@ -301,6 +328,15 @@ export function SettingsPage() {
       return false;
     }
 
+    if (
+      !confirmed &&
+      draft.draft &&
+      query.data &&
+      needsRetentionConfirmation(draft.draft, query.data.data)
+    ) {
+      setConfirmRetention(true);
+      return false;
+    }
     let settingsSaved = false;
     if (draft.dirty) {
       const ok = await draft.submit(
@@ -315,13 +351,13 @@ export function SettingsPage() {
       settingsSaved = true;
     }
     if (rulesDraft.dirty) {
-      const ok = await rulesDraft.submit(
-        (errs) => {
-          selectAiTab(tabForRulesError(errs) ?? "senders");
-        },
-        { silentSuccessToast: settingsSaved },
-      );
-      if (!ok) return false;
+      const ok = await rulesDraft.submit((errs) => {
+        selectAiTab(tabForRulesError(errs) ?? "senders");
+      });
+      if (!ok) {
+        if (settingsSaved) toast({ title: t("settings.partialSave"), status: "warning" });
+        return false;
+      }
     }
     return true;
   }
@@ -410,7 +446,13 @@ export function SettingsPage() {
         </nav>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <div role="tabpanel" id="settings-panel" aria-labelledby={`settings-tab-${section}`}>
+          <div
+            role="tabpanel"
+            inert={saving}
+            aria-busy={saving}
+            id="settings-panel"
+            aria-labelledby={`settings-tab-${section}`}
+          >
             {section === "delivery" && (
               <Tile
                 render={<section />}
@@ -434,22 +476,28 @@ export function SettingsPage() {
                       </span>
                       <InfoTip>{t("settings.deliveryTip")}</InfoTip>
                     </div>
-                    <div className="max-w-full overflow-x-auto pb-0.5">
+                    <div className="@container max-w-full pb-0.5">
                       <SegmentedControl
                         aria-label={t("settings.deliveryMode")}
+                        className="grid w-full grid-cols-1 overflow-hidden @min-[590px]:grid-cols-3 [&_[role=tab]]:h-auto [&_[role=tab]]:min-h-9 [&_[role=tab]]:whitespace-normal [&_[role=tab]]:px-2"
                         size="sm"
                         value={d.immediateDelivery}
                         options={deliveryOptions}
                         onValueChange={(v) => set("immediateDelivery", v)}
                       />
                     </div>
+                    <p className="m-0 text-xs text-glaze-muted [overflow-wrap:anywhere]">
+                      {t(`settings.deliveryHelp.${d.immediateDelivery}`, {
+                        destination: ro.destination,
+                      })}
+                    </p>
                   </div>
 
                   <Field invalid={Boolean(e.senderName)} className="max-w-md">
                     <FieldLabel htmlFor="settings-sender-name">
                       {t("settings.senderName")}
                     </FieldLabel>
-                    <FieldDescription>{`${d.senderName || "…"} <${ro.senderAddress}>`}</FieldDescription>
+                    <FieldDescription className="[overflow-wrap:anywhere]">{`${d.senderName.trim() || "…"} <${ro.senderAddress}>`}</FieldDescription>
                     <Input
                       id="settings-sender-name"
                       value={d.senderName}
@@ -457,6 +505,11 @@ export function SettingsPage() {
                       aria-invalid={e.senderName ? true : undefined}
                       onChange={(ev) => set("senderName", ev.target.value)}
                     />
+                    {d.senderName.length >= 32 && (
+                      <span className="self-end text-xs tabular-nums text-glaze-muted">
+                        {d.senderName.length} / 40
+                      </span>
+                    )}
                     {e.senderName && (
                       <p role="alert" className="m-0 text-[12px] font-medium text-glaze-danger-fg">
                         {e.senderName}
@@ -472,6 +525,7 @@ export function SettingsPage() {
                 tab={aiTab}
                 onTabChange={selectAiTab}
                 settings={d}
+                defaults={query.data.defaults}
                 settingsErrors={e}
                 onSettingsChange={set}
                 rulesQuery={rulesQuery}
@@ -509,6 +563,7 @@ export function SettingsPage() {
                   <div className="flex max-w-xs flex-col gap-1.5">
                     <NumberField
                       label={t("settings.retentionLabel")}
+                      inputInvalid={!!e.retentionDays}
                       value={Number.isFinite(d.retentionDays) ? d.retentionDays : null}
                       onValueChange={(v) => set("retentionDays", toNumber(v))}
                       unit={t("settings.unitDays")}
@@ -518,6 +573,17 @@ export function SettingsPage() {
                     <span className="text-[12px] text-glaze-muted">
                       {t("settings.retentionHint")}
                     </span>
+                    {needsRetentionConfirmation(d, query.data.data) && (
+                      <p
+                        role="status"
+                        className="m-0 rounded-inner bg-glaze-warn-bg p-3 text-xs text-glaze-warn-fg"
+                      >
+                        {t("settings.retentionWarning", {
+                          before: query.data.data.retentionDays,
+                          after: d.retentionDays,
+                        })}
+                      </p>
+                    )}
                     {e.retentionDays && (
                       <p role="alert" className="m-0 text-[12px] font-medium text-glaze-danger-fg">
                         {e.retentionDays}
@@ -529,7 +595,7 @@ export function SettingsPage() {
                     <span className="text-[12px] font-bold tracking-wide text-glaze-subtle uppercase">
                       {t("settings.readonlyTitle")}
                     </span>
-                    <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-2 rounded-inner bg-glaze-soft p-4 text-[12.5px] sm:grid-cols-[148px_minmax(0,1fr)]">
+                    <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-2 rounded-inner bg-glaze-soft p-4 text-[12.5px] [overflow-wrap:anywhere] sm:grid-cols-[148px_minmax(0,1fr)]">
                       <dt className="font-semibold text-glaze-muted">
                         {t("settings.roDestination")}
                       </dt>
@@ -568,15 +634,15 @@ export function SettingsPage() {
                   description={t("settings.preferencesDesc")}
                 />
 
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                  <div className="flex flex-col gap-2">
+                <div className="@container flex flex-wrap gap-5">
+                  <div className="flex min-w-0 flex-1 basis-[280px] flex-col gap-2">
                     <span className="text-[13px] font-semibold text-glaze-ink">
                       {t("settings.languageLabel")}
                     </span>
                     <div>
                       <SegmentedControl
                         size="sm"
-                        className="max-sm:[&_button]:px-2"
+                        className="grid w-full grid-cols-3 overflow-hidden [&_button]:min-h-9 [&_button]:px-1"
                         aria-label={t("settings.languageLabel")}
                         value={locale}
                         options={localeOptions}
@@ -585,30 +651,56 @@ export function SettingsPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-col gap-2">
+                  <div className="flex min-w-0 flex-1 basis-[280px] flex-col gap-2">
                     <span className="text-[13px] font-semibold text-glaze-ink">
                       {t("settings.themeLabel")}
                     </span>
                     <div>
                       <SegmentedControl
                         size="sm"
-                        className="max-sm:[&_button]:px-2"
+                        className="grid w-full grid-cols-3 overflow-hidden [&_button]:min-h-9 [&_button]:px-1"
                         aria-label={t("settings.themeLabel")}
                         value={theme.theme}
                         options={themeOptions}
                         onValueChange={theme.setTheme}
                       />
                     </div>
+                    {theme.theme === "system" && (
+                      <span className="text-xs text-glaze-muted">
+                        {t("settings.activeTheme", {
+                          mode: t(
+                            theme.resolvedTheme === "dark"
+                              ? "settings.themeDark"
+                              : "settings.themeLight",
+                          ),
+                        })}
+                      </span>
+                    )}
                   </div>
                 </div>
               </Tile>
             )}
           </div>
 
+          <AlertDialog
+            open={confirmRetention}
+            onOpenChange={setConfirmRetention}
+            title={t("settings.retentionTitle")}
+            description={t("settings.retentionWarning", {
+              before: query.data.data.retentionDays,
+              after: d.retentionDays,
+            })}
+            confirmLabel={changedLabels.length > 1 ? t("policy.saveAll") : t("policy.save")}
+            cancelLabel={t("messages.cancel")}
+            onConfirm={() => {
+              setConfirmRetention(false);
+              void handleSaveAll(true);
+            }}
+          />
           <SaveBar
             dirty={anyDirty}
-            sections={changedSections.map((id) => t(`settings.nav.${id}`))}
-            saving={draft.saving || rulesDraft.saving}
+            sections={changedLabels}
+            saving={saving}
             feedback={combinedFeedback}
             onSave={handleSaveAll}
             onDiscard={() => {

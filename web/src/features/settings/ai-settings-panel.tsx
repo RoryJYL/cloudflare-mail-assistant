@@ -2,7 +2,7 @@ import { Flask } from "@phosphor-icons/react";
 import type { RulesResponse } from "@server/dashboard/contract";
 import type { Rules, Settings } from "@server/policy/schema";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
 import { Checkbox, NumberField } from "@/components/controls";
@@ -25,10 +25,96 @@ const toNumber = (v: number | null) => (v !== null && Number.isFinite(v) ? v : N
 const toPercent = (r: number) => (Number.isFinite(r) ? Math.round(r * 100) : null);
 const fromPercent = (p: number | null) => (p !== null && Number.isFinite(p) ? p / 100 : Number.NaN);
 
+function ModelField({
+  id,
+  label,
+  value,
+  defaultValue,
+  list,
+  error,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  defaultValue: string;
+  list: string;
+  error: string | undefined;
+  onChange: (next: string) => void;
+}) {
+  const { t } = useTranslation();
+  const input = useRef<HTMLInputElement>(null);
+  const [clipped, setClipped] = useState(false);
+  useLayoutEffect(() => {
+    const node = input.current;
+    if (!node) return;
+    const measure = () => setClipped(node.scrollWidth > node.clientWidth + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const node = input.current;
+    if (node?.value === value) setClipped(node.scrollWidth > node.clientWidth + 1);
+  }, [value]);
+  return (
+    <Field invalid={Boolean(error)} className="min-w-0">
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-2">
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        {value !== defaultValue && (
+          <button
+            type="button"
+            className="min-h-7 cursor-pointer text-xs font-semibold text-glaze-active-icon hover:underline"
+            aria-label={t("settings.restoreModelLabel", { label })}
+            onClick={() => {
+              onChange(defaultValue);
+              input.current?.focus();
+            }}
+          >
+            {t("settings.restoreModel")}
+          </button>
+        )}
+      </div>
+      <Input
+        ref={input}
+        id={id}
+        value={value}
+        list={list}
+        className="font-mono text-[13px]"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        onChange={(ev) => onChange(ev.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+      />
+      {error ? (
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="m-0 text-xs font-medium text-glaze-danger-fg [overflow-wrap:anywhere]"
+        >
+          {error}
+        </p>
+      ) : (
+        clipped && (
+          <span
+            aria-hidden="true"
+            className="font-mono text-xs text-glaze-muted [overflow-wrap:anywhere]"
+          >
+            {value}
+          </span>
+        )
+      )}
+    </Field>
+  );
+}
+
 export interface AiSettingsPanelProps {
   tab: AiTab;
   onTabChange: (tab: AiTab) => void;
   settings: Settings;
+  defaults: Settings;
   settingsErrors: FieldErrors;
   onSettingsChange: <F extends keyof Settings>(key: F, value: Settings[F]) => void;
   rulesQuery: UseQueryResult<RulesResponse>;
@@ -40,6 +126,7 @@ export function AiSettingsPanel({
   tab,
   onTabChange,
   settings,
+  defaults,
   settingsErrors,
   onSettingsChange,
   rulesQuery,
@@ -131,7 +218,7 @@ export function AiSettingsPanel({
         </div>
 
         {tab === "models" && (
-          <div className="flex flex-col gap-5">
+          <div className="@container flex flex-col gap-5">
             <div className="flex flex-col gap-2">
               <div className="flex items-center gap-1.5">
                 <span className="text-[13px] font-semibold text-glaze-ink">
@@ -142,54 +229,40 @@ export function AiSettingsPanel({
               <div className="@container max-w-full pb-0.5">
                 <SegmentedControl
                   aria-label={t("settings.classifierMode")}
-                  className="overflow-hidden @max-[420px]:grid @max-[420px]:w-full @max-[420px]:grid-cols-1 @max-[420px]:[&_[role=tab]]:h-auto @max-[420px]:[&_[role=tab]]:min-h-9 @max-[420px]:[&_[role=tab]]:min-w-0 @max-[420px]:[&_[role=tab]]:whitespace-normal @max-[420px]:[&_[role=tab]]:px-1"
+                  className="overflow-hidden @max-[485px]:grid @max-[485px]:w-full @max-[485px]:grid-cols-1 @max-[485px]:[&_[role=tab]]:h-auto @max-[485px]:[&_[role=tab]]:min-h-9 @max-[485px]:[&_[role=tab]]:min-w-0 @max-[485px]:[&_[role=tab]]:whitespace-normal @max-[485px]:[&_[role=tab]]:px-1"
                   value={settings.classifierMode}
                   options={modeOptions}
                   onValueChange={(v) => onSettingsChange("classifierMode", v)}
                 />
               </div>
+              <p className="m-0 text-xs text-glaze-muted" aria-live="polite">
+                {t(`settings.modeHelp.${settings.classifierMode}`)}
+              </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              <Field invalid={Boolean(settingsErrors.llmModel)}>
-                <FieldLabel htmlFor="settings-llm-model">{t("settings.llmModel")}</FieldLabel>
-                <Input
-                  id="settings-llm-model"
-                  value={settings.llmModel}
-                  onChange={(ev) => onSettingsChange("llmModel", ev.target.value)}
-                  list="llm-models"
-                  spellCheck={false}
-                  aria-invalid={settingsErrors.llmModel ? true : undefined}
-                />
-                {settingsErrors.llmModel && (
-                  <p role="alert" className="m-0 text-[12px] font-medium text-glaze-danger-fg">
-                    {settingsErrors.llmModel}
-                  </p>
-                )}
-              </Field>
-
-              <Field invalid={Boolean(settingsErrors.clairicModel)}>
-                <FieldLabel htmlFor="settings-clairic-model">
-                  {t("settings.clairicModel")}
-                </FieldLabel>
-                <Input
-                  id="settings-clairic-model"
-                  value={settings.clairicModel}
-                  onChange={(ev) => onSettingsChange("clairicModel", ev.target.value)}
-                  list="clairic-models"
-                  spellCheck={false}
-                  aria-invalid={settingsErrors.clairicModel ? true : undefined}
-                />
-                {settingsErrors.clairicModel && (
-                  <p role="alert" className="m-0 text-[12px] font-medium text-glaze-danger-fg">
-                    {settingsErrors.clairicModel}
-                  </p>
-                )}
-              </Field>
-
+            <div className="grid grid-cols-1 gap-5 @min-[620px]:grid-cols-2">
+              <ModelField
+                id="settings-llm-model"
+                label={t("settings.llmModel")}
+                list="llm-models"
+                value={settings.llmModel}
+                defaultValue={defaults.llmModel}
+                error={settingsErrors.llmModel}
+                onChange={(value) => onSettingsChange("llmModel", value)}
+              />
+              <ModelField
+                id="settings-clairic-model"
+                label={t("settings.clairicModel")}
+                list="clairic-models"
+                value={settings.clairicModel}
+                defaultValue={defaults.clairicModel}
+                error={settingsErrors.clairicModel}
+                onChange={(value) => onSettingsChange("clairicModel", value)}
+              />
               <div className="flex flex-col gap-1.5">
                 <NumberField
                   label={t("settings.llmMaxChars")}
+                  inputInvalid={!!settingsErrors.maxBodyChars}
                   value={Number.isFinite(settings.maxBodyChars) ? settings.maxBodyChars : null}
                   onValueChange={(v) => onSettingsChange("maxBodyChars", toNumber(v))}
                   unit={t("settings.unitChars")}
@@ -211,6 +284,7 @@ export function AiSettingsPanel({
               <div className="flex flex-col gap-1.5">
                 <NumberField
                   label={t("settings.clairicMaxChars")}
+                  inputInvalid={!!settingsErrors.clairicMaxBodyChars}
                   value={
                     Number.isFinite(settings.clairicMaxBodyChars)
                       ? settings.clairicMaxBodyChars
@@ -257,12 +331,14 @@ export function AiSettingsPanel({
                 checked={settings.glanceEnabled}
                 onCheckedChange={(checked) => onSettingsChange("glanceEnabled", Boolean(checked))}
                 label={t("settings.glanceEnabled")}
+                description={t("settings.manualGlance")}
               />
 
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-5 @min-[620px]:grid-cols-2">
                 <div className="flex flex-col gap-1.5">
                   <NumberField
                     label={t("settings.glanceWindowHours")}
+                    inputInvalid={!!settingsErrors.glanceWindowHours}
                     value={
                       Number.isFinite(settings.glanceWindowHours)
                         ? settings.glanceWindowHours
@@ -288,6 +364,7 @@ export function AiSettingsPanel({
                 <div className="flex flex-col gap-1.5">
                   <NumberField
                     label={t("settings.glanceMaxMessages")}
+                    inputInvalid={!!settingsErrors.glanceMaxMessages}
                     value={
                       Number.isFinite(settings.glanceMaxMessages)
                         ? settings.glanceMaxMessages
@@ -327,13 +404,16 @@ export function AiSettingsPanel({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-5 @min-[620px]:grid-cols-2">
                 <Field invalid={Boolean(settingsErrors.aiGatewayId)}>
                   <FieldLabel htmlFor="settings-gateway-id">{t("settings.gatewayId")}</FieldLabel>
                   <FieldDescription>{t("settings.gatewayDesc")}</FieldDescription>
                   <Input
                     id="settings-gateway-id"
                     value={settings.aiGatewayId}
+                    maxLength={64}
+                    autoCapitalize="none"
+                    autoCorrect="off"
                     placeholder="mail-assistant"
                     spellCheck={false}
                     aria-invalid={settingsErrors.aiGatewayId ? true : undefined}
@@ -346,10 +426,10 @@ export function AiSettingsPanel({
                   )}
                 </Field>
 
-                <div className="pt-1 sm:pt-6">
+                <div className="pt-1 @min-[620px]:pt-6">
                   <Checkbox
-                    checked={settings.aiGatewayCollectLog}
-                    disabled={!settings.aiGatewayId}
+                    checked={Boolean(settings.aiGatewayId.trim()) && settings.aiGatewayCollectLog}
+                    disabled={!settings.aiGatewayId.trim()}
                     onCheckedChange={(checked) =>
                       onSettingsChange("aiGatewayCollectLog", Boolean(checked))
                     }

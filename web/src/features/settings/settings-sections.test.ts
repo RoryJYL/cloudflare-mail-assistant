@@ -4,9 +4,11 @@ import { describe, expect, it } from "vitest";
 import {
   applyRulesTabDefaults,
   applySectionDefaults,
+  changedRuleTabs,
   DEFAULT_AI_TAB,
   DEFAULT_SETTINGS_SECTION,
   isPolicySection,
+  needsRetentionConfirmation,
   parseAiTab,
   parseSettingsSection,
   rulesTabMatchesDefaults,
@@ -15,6 +17,7 @@ import {
   sectionIsDirty,
   sectionMatchesDefaults,
   tabForRulesError,
+  updateSetting,
 } from "./settings-sections";
 
 const BASE_SETTINGS: Settings = {
@@ -139,8 +142,10 @@ describe("settings-sections helpers", () => {
     expect(rulesTabMatchesDefaults("categories", customized, baseRules)).toBe(false);
     expect(rulesTabMatchesDefaults("thresholds", customized, baseRules)).toBe(false);
 
+    expect(changedRuleTabs(customized, baseRules)).toEqual(["senders", "categories", "thresholds"]);
     const resetSenders = applyRulesTabDefaults("senders", customized, baseRules);
     expect(rulesTabMatchesDefaults("senders", resetSenders, baseRules)).toBe(true);
+    expect(changedRuleTabs(resetSenders, baseRules)).toEqual(["categories", "thresholds"]);
     expect(resetSenders.guidance).toBe("Custom guidance");
     expect(resetSenders.escalationConfidence).toBe(0.5);
 
@@ -151,4 +156,24 @@ describe("settings-sections helpers", () => {
     const resetThresholds = applyRulesTabDefaults("thresholds", resetCategories, baseRules);
     expect(rulesTabMatchesDefaults("thresholds", resetThresholds, baseRules)).toBe(true);
   });
+});
+
+it("only prompts when shortening the saved retention period", () => {
+  for (const [days, prompt] of [
+    [1, true],
+    [29, true],
+    [30, false],
+    [3650, false],
+  ] as const) {
+    expect(
+      needsRetentionConfirmation({ ...BASE_SETTINGS, retentionDays: days }, BASE_SETTINGS),
+    ).toBe(prompt);
+  }
+});
+it("clearing a gateway also clears the logging preference without changing the original draft", () => {
+  const original = { ...BASE_SETTINGS, aiGatewayId: "my-gateway", aiGatewayCollectLog: true };
+  const next = updateSetting(original, "aiGatewayId", "  ");
+  expect(next.aiGatewayCollectLog).toBe(false);
+  expect(updateSetting(next, "aiGatewayId", "next").aiGatewayCollectLog).toBe(false);
+  expect(updateSetting(original, "senderName", "Name").aiGatewayCollectLog).toBe(true);
 });
