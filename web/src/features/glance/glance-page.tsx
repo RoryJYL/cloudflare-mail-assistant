@@ -278,7 +278,7 @@ export function GlancePage() {
                 </p>
               </Tile>
             )}
-          {todos.length > 0 && <div className="w-full max-w-4xl self-center">{todoPanel}</div>}
+          {todos.length > 0 && todoPanel}
         </>
       )}
 
