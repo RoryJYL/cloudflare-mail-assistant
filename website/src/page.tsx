@@ -53,135 +53,133 @@ function Flight() {
 
 export function renderPage(en: boolean) {
   const sendingPlanId = "sending-plan";
-  const sendingQuestion = en
-    ? "Do I need Workers Paid to send email?"
-    : "用域名发信需要 Workers Paid 吗？";
+  const sendingTitle = en ? "Sending limits by plan" : "发信限制与套餐要求";
   const features = [
     [
       "letter",
-      <FootnoteLink key="domain" targetId={sendingPlanId} note={sendingQuestion}>
+      <FootnoteLink key="domain" targetId={sendingPlanId} note={sendingTitle}>
         {en ? "Domain email" : "域名收发"}
       </FootnoteLink>,
       en
-        ? "Use a different address for each project, all in one inbox."
-        : "同一域名下的多个地址，统一收发。",
+        ? "Multiple addresses on the same domain share one inbox."
+        : "同一域名下的多个地址共用一个收件箱。",
     ],
     [
       "write",
-      en ? "AI assistant" : "AI 读写",
+      en ? "AI summaries and drafts" : "AI 速览与草稿",
       en
-        ? "Find action items in unread mail. Shorten a reply or adjust its tone."
-        : "汇总未读邮件，帮你精简回复、调整语气。",
+        ? "AI summarizes unread mail, extracts tasks and drafts replies based on the original message."
+        : "AI 汇总未读邮件，提取待办事项，并根据原文起草回复。",
     ],
     [
       "bell",
-      en ? "Telegram alerts" : "Telegram 推送",
+      en ? "Telegram alerts" : "Telegram 通知",
       en
-        ? "Get alerts for important mail and copy codes without revealing them."
-        : "重要邮件即时提醒，验证码一键复制。",
+        ? "Alerts cover priority mail. Verification codes can be copied without revealing them."
+        : "重点邮件可推送至 Telegram。验证码默认隐藏，支持直接复制。",
       "#demo",
     ],
     [
       "shield",
-      en ? "Zero Trust" : "零信任保护",
+      en ? "Access control" : "访问控制",
       en
-        ? "Choose who can open your dashboard with Cloudflare Access."
-        : "只有通过 Cloudflare Access 身份验证的用户才能进入工作台。",
+        ? "Cloudflare Access controls who can sign in to the dashboard."
+        : "Cloudflare Access 管理工作台的登录权限。",
       "#zero-trust",
     ],
     [
       "api",
-      en ? "Developer API" : "API 扩展",
+      en ? "Client API" : "客户端 API",
       en
-        ? "Sync your inbox, read AI summaries and send mail from your own app."
-        : "在自己的应用中收发邮件、查看 AI 速览。",
+        ? "Apps can sync messages, read AI Glance reports and send mail through the API."
+        : "客户端可通过 API 增量同步邮件、读取 AI 速览和发信。",
       "#api",
     ],
     [
       "storage",
-      en ? "Private storage" : "私有存储",
+      en ? "Mail storage" : "邮件存储",
       en
-        ? "Store original messages and attachments in R2 and summaries in D1."
-        : "原始邮件和附件存入 R2，邮件摘要保存在 D1。",
+        ? "R2 stores original messages and attachments. D1 stores the mail index, summaries and tasks."
+        : "R2 保存邮件原文和附件，D1 保存邮件索引、摘要和待办。",
     ],
   ] as const;
   const stepIcons = ["route", "deploy", "rules"];
   const steps = en
     ? [
         [
-          "Set up email routing",
-          "Enable Email Routing for your domain and verify the address that will receive forwarded mail.",
+          "Enable Email Routing",
+          "Enable Email Routing for the domain and verify the destination address for forwarded mail.",
         ],
         [
           "Deploy the Worker",
-          "Select “Deploy to Cloudflare”, link GitHub and enter your sender and destination addresses.",
+          "Select “Deploy to Cloudflare”, connect GitHub and enter the sender and verified destination addresses.",
         ],
         [
-          "Route your mail",
-          "Route incoming mail to the cloudflare-mail Worker. To use the dashboard, set up Cloudflare Access.",
+          "Configure routing",
+          "Route incoming mail to the cloudflare-mail Worker. Configure Cloudflare Access for the dashboard.",
         ],
       ]
     : [
-        ["开启邮件路由", "在 Cloudflare 为域名启用 Email Routing，并验证接收转发邮件的邮箱。"],
-        ["部署 Worker", "点击「部署到 Cloudflare」，关联 GitHub，填写发件地址和已验证的收件地址。"],
+        ["启用邮件路由", "为域名启用 Email Routing，并验证接收转发邮件的目标邮箱。"],
+        ["部署 Worker", "选择「部署到 Cloudflare」，关联 GitHub，填写发件地址和已验证的目标地址。"],
         [
-          "设置路由规则",
-          "将来信交给 cloudflare-mail Worker 处理。如需使用网页工作台，再配置 Cloudflare Access。",
+          "配置路由规则",
+          "将来信路由到 cloudflare-mail Worker。使用网页工作台还需配置 Cloudflare Access。",
         ],
       ];
-  const questions = en
+  const notes = en
     ? [
         [
-          "Will I get an alert for every email?",
-          "No. Telegram alerts are optional and only cover priority mail. You can mute non-urgent alerts while keeping notifications for login codes and important messages.",
+          "Telegram notification settings",
+          "Telegram notifications are optional and cover only priority mail. When non-urgent notifications are muted, verification codes and high-priority messages still trigger alerts.",
         ],
         [
-          "How does Cloudflare Zero Trust protect the dashboard?",
-          "Cloudflare Access controls who can visit /dashboard and its subpaths. The Worker verifies each request and keeps the dashboard closed until you configure both the team domain and application audience (AUD).",
+          "Dashboard access",
+          "Cloudflare Access policies apply to /dashboard and its subpaths. The Worker checks each request. Access requires both the team domain and the application audience (AUD).",
           "zero-trust",
         ],
         [
-          "Can I keep my current inbox?",
-          "Yes. Verify your existing inbox as the destination address. By default, it receives summaries of important mail. You can also forward the original messages.",
+          "Forwarding to an existing inbox",
+          "By default, the verified address receives a summary of each priority message with the original attached as an .eml file. Large originals arrive separately. Other options include forwarding only the original or sending the summary and original separately.",
         ],
         [
-          "What if a message can’t be parsed or classified?",
-          "The Worker tries to forward the original message to your verified address. AI Glance runs separately after delivery.",
+          "Parsing and classification failures",
+          "If parsing or classification fails, the Worker attempts to forward the original message to the verified address. AI Glance runs separately after delivery.",
         ],
         [
-          "How do I customize mail sorting?",
-          "Edit sender rules and prompts in the dashboard. Test them on past messages before saving, or correct a category directly in a message.",
+          "Classification and sender rules",
+          "Rules can match a sender address, domain or subject. The dashboard lets users edit classification prompts and test rules on past messages before saving. Categories can also be changed on individual messages.",
         ],
         [
-          "How long are emails kept?",
-          "Incoming mail is kept for 30 days by default. Change this with RETENTION_DAYS. Automatic cleanup skips starred and sent messages.",
+          "Message retention",
+          "Incoming mail is kept for 30 days by default. RETENTION_DAYS sets the initial period, which can be adjusted in the dashboard. Automatic cleanup skips starred and sent messages.",
         ],
       ]
     : [
         [
-          "每封来信都会推送吗？",
-          "不会。Telegram 只推送重点邮件。开启「非紧急通知静音投递」后，验证码和高优先级邮件仍会响铃。",
+          "Telegram 通知与静音设置",
+          "Telegram 通知可单独开启，仅推送重点邮件。开启「非紧急通知静音投递」后，验证码和高优先级邮件仍会正常提醒。",
         ],
         [
-          "Cloudflare 零信任如何保护工作台？",
-          "你可以在 Cloudflare Access 中指定谁能访问 /dashboard 及其子路径。Worker 会验证每次请求。团队域名或应用受众标识（AUD）未配置时，工作台不会开放。",
+          "工作台访问权限",
+          "Cloudflare Access 控制 /dashboard 及其子路径的访问权限，Worker 对每次请求进行验证。配置团队域名和应用受众标识（AUD）后，工作台才会开放。",
           "zero-trust",
         ],
         [
-          "还能继续用原来的邮箱吗？",
-          "可以。将原邮箱设为转发地址并完成验证，就能收到重点邮件的摘要。你也可以选择转发原文。",
+          "重点邮件转发",
+          "现有邮箱通过验证后可作为转发地址。默认投递邮件摘要，原文以 .eml 附件随信发送，过大时单独转发。也可选择仅转发原文，或分别发送摘要和原文。",
         ],
         [
-          "邮件解析或分类失败怎么办？",
-          "Worker 会尝试把原邮件转发到已验证的邮箱。AI 速览在收信后单独生成，失败也不影响收信。",
+          "解析或分类失败时的投递方式",
+          "解析或分类失败时，Worker 会尝试将原邮件转发到已验证的邮箱。AI 速览在收信后单独生成，生成失败不影响邮件投递。",
         ],
         [
-          "如何自定义邮件分类？",
-          "在工作台调整发件人规则和提示词，保存前可以用历史邮件测试效果。也可以在邮件详情中直接纠正分类。",
+          "邮件分类与发件人规则",
+          "规则可按发件地址、域名或主题匹配。工作台支持编辑分类提示词，保存前可用历史邮件试跑。单封邮件的分类可在详情页修改。",
         ],
         [
-          "邮件会保留多久？",
-          "来信默认保留 30 天，可通过 RETENTION_DAYS 调整。已标星和已发送的邮件不会被自动清理。",
+          "邮件保留期限",
+          "来信默认保留 30 天。初始保留期由 RETENTION_DAYS 指定，可在工作台调整。自动清理会跳过已标星和已发送的邮件。",
         ],
       ];
   return renderToStaticMarkup(
@@ -217,31 +215,21 @@ export function renderPage(en: boolean) {
         </header>
         <div className="intro wrap">
           <h1>
-            {en ? "Your domain." : "你的域名，"}
+            {en ? "Self-hosted" : "自托管"}
             <br />
-            {en ? "Your " : "你的 "}
-            <em>{en ? "AI inbox." : "AI 邮箱。"}</em>
+            <em>{en ? "domain email" : "域名邮箱"}</em>
           </h1>
           <p>
-            {en ? (
-              <>
-                Host your inbox on Cloudflare.
-                <br /> Let AI sort your mail and draft replies.
-              </>
-            ) : (
-              <>
-                AI 帮你分拣来信、列出待办、起草回复。
-                <br />
-                邮件存放在你的 Cloudflare 账户中。
-              </>
-            )}
+            {en ? "Runs on Cloudflare Workers." : "运行在 Cloudflare Workers 上。"}
+            <br />
+            {en ? "AI sorts mail and drafts replies." : "自动分类来信、提取待办并起草回复。"}
           </p>
           <DeployLink en={en} />
         </div>
         <Flight />
       </div>
       <main>
-        <section id="features" className="wrap features" aria-label={en ? "Features" : "功能亮点"}>
+        <section id="features" className="wrap features" aria-label={en ? "Features" : "功能介绍"}>
           {features.map(([icon, title, copy, target]) => (
             <div key={icon}>
               <img src={`/${icon}.svg`} loading="lazy" alt="" width="44" height="44" />
@@ -262,20 +250,13 @@ export function renderPage(en: boolean) {
         <Inbox en={en} />
         <section className="wrap setup" id="deploy">
           <h2>
-            {en ? (
-              <>
-                Set up <em>your mailbox</em>
-              </>
-            ) : (
-              <>
-                三步搭建<em>你的邮箱</em>
-              </>
-            )}
+            {en ? "Mailbox " : "邮箱"}
+            <em>{en ? "deployment" : "部署与配置"}</em>
           </h2>
           <p>
             {en
-              ? "Run your mailbox on Cloudflare without managing a server."
-              : "用现有域名就能开始，无需维护服务器。"}
+              ? "Deployment requires a domain with DNS hosted on Cloudflare."
+              : "部署前需将域名的 DNS 托管在 Cloudflare。"}
           </p>
           <ol>
             {steps.map(([title, copy], index) => (
@@ -305,26 +286,26 @@ export function renderPage(en: boolean) {
               target="_blank"
               rel="noreferrer"
             >
-              {en ? "Deploy with an AI assistant" : "使用 AI 助手部署"}
+              {en ? "AI deployment guide" : "AI 辅助部署指南"}
               <ArrowUpRightIcon weight="bold" />
             </a>
           </div>
         </section>
         <section className="wrap" id="faq">
           <div className="faq-heading">
-            <h2>{en ? "FAQ" : "常见问题"}</h2>
+            <h2>{en ? "Configuration notes" : "配置说明"}</h2>
             <img src="/courier.webp" loading="lazy" width="216" height="156" alt="" />
           </div>
           <div>
             <details id={sendingPlanId}>
               <summary>
-                {sendingQuestion}
+                {sendingTitle}
                 <CaretDownIcon size={18} weight="bold" />
               </summary>
               <p>
                 {en
-                  ? "With Workers Free, you can receive mail and send only to destination addresses verified in your Cloudflare account. To send or reply to other addresses, you need Workers Paid and Email Sending enabled for your domain."
-                  : "Workers Free 支持收信，但只能向当前 Cloudflare 账户中已验证的目标地址发信。向其他地址发信或回复，需要 Workers Paid，并为发件域名启用 Email Sending。"}
+                  ? "Workers Free supports incoming mail and restricts sending to verified destination addresses in the same Cloudflare account. Sending or replying to other addresses requires Workers Paid and Email Sending enabled for the domain."
+                  : "Workers Free 支持收信，发信仅限当前 Cloudflare 账户已验证的目标地址。向其他地址发信或回复需要 Workers Paid，并需为发件域名启用 Email Sending。"}
               </p>
               <a
                 className="text-link"
@@ -338,13 +319,13 @@ export function renderPage(en: boolean) {
             </details>
             <details id="api">
               <summary>
-                {en ? "How do I connect my own app?" : "如何通过 API 接入自己的应用？"}
+                {en ? "API access and device permissions" : "API 接入与设备权限"}
                 <CaretDownIcon size={18} weight="bold" />
               </summary>
               <p>
                 {en
-                  ? "Pair a device in the dashboard and choose its permissions. Each request needs a device-bound token and a signature from that device."
-                  : "在工作台绑定设备，按需授予读取、修改或发信权限。每次请求都需携带令牌和设备签名。"}
+                  ? "The dashboard assigns read, write and send permissions per device. Each API request requires a device token and a signature from the paired device."
+                  : "工作台可为每台设备分别授予读取、修改和发信权限。每次 API 请求都需携带设备令牌和设备签名。"}
               </p>
               <dl className="endpoints">
                 <dt>{en ? "Sync changes" : "增量同步"}</dt>
@@ -365,13 +346,13 @@ export function renderPage(en: boolean) {
                 <ArrowUpRightIcon weight="bold" />
               </a>
             </details>
-            {questions.map(([question, answer, id]) => (
-              <details key={question} id={id}>
+            {notes.map(([title, description, id]) => (
+              <details key={title} id={id}>
                 <summary>
-                  {question}
+                  {title}
                   <CaretDownIcon size={18} weight="bold" />
                 </summary>
-                <p>{answer}</p>
+                <p>{description}</p>
               </details>
             ))}
           </div>

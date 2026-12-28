@@ -24,17 +24,17 @@ export function Inbox({ en }: { en: boolean }) {
         ? "Reply by noon tomorrow to confirm the review on Friday at 3 PM."
         : "请在明天中午前确认能否参加周五 15:00 的评审。",
       body: en
-        ? "Hi! Could we move the design review to Friday at 3 PM? We’ll meet in Room A. Let me know by noon tomorrow so I can book the room."
-        : "这周的设计评审改到周五下午三点可以吗？麻烦明天中午前告诉我，我好预订 A 会议室。谢谢！",
+        ? "The design review has moved to Friday at 3 PM in Room A. Please confirm attendance by noon tomorrow so I can finalize the booking."
+        : "本周的设计评审改到周五下午三点，地点为 A 会议室。请在明天中午前回复，以便确认参会人数。",
       reply: en
-        ? "Hi Lin, Friday at 3 PM works for me. See you in Room A!"
-        : "林夏，周五下午三点我有空。谢谢，我们 A 会议室见！",
+        ? "Hi Lin, I’ll attend the review on Friday at 3 PM in Room A."
+        : "林夏，周五下午三点我会到 A 会议室参加评审。",
     },
     {
       name: "GitHub",
       avatar: <GithubLogoIcon weight="fill" size={24} />,
       time: "09:52",
-      title: en ? "Your verification code" : "你的登录验证码",
+      title: en ? "Sign-in code" : "登录验证码",
       push: true,
       category: en ? "Login code" : "验证码",
       insight: en ? "Expires in 10 minutes." : "10 分钟内有效。",
@@ -47,15 +47,15 @@ export function Inbox({ en }: { en: boolean }) {
       name: "Stripe",
       avatar: <StripeLogoIcon weight="fill" size={25} />,
       time: "08:16",
-      title: en ? "Your June receipt" : "六月订阅收据",
+      title: en ? "June receipt" : "六月订阅收据",
       push: false,
       category: en ? "Receipt" : "订阅收据",
       insight: en
         ? "$29 paid on June 1. Next renewal on July 1. No action needed."
         : "6 月 1 日已扣款 29 美元，7 月 1 日自动续费。",
       body: en
-        ? "Your monthly subscription renewed on June 1. We charged $29 to your card ending in 0123. Your next billing date is July 1. Thank you!"
-        : "你的月度订阅已续费。6 月 1 日，我们从尾号为 0123 的银行卡扣除了 29 美元。下次扣款日期为 7 月 1 日。",
+        ? "The monthly subscription renewed on June 1. A payment of $29 was charged to the card ending in 0123. The next billing date is July 1."
+        : "月度订阅已于 6 月 1 日续费，尾号为 0123 的银行卡已扣款 29 美元。下次扣款日期为 7 月 1 日。",
     },
   ];
   return (
@@ -64,18 +64,18 @@ export function Inbox({ en }: { en: boolean }) {
         <h2 id="demo-title">
           {en ? (
             <>
-              Three emails <em>at a glance</em>
+              Email summaries <em>and alerts</em>
             </>
           ) : (
             <>
-              三封来信，<em>一眼看清重点</em>
+              邮件摘要与<em>通知示例</em>
             </>
           )}
         </h2>
         <p>
           {en
-            ? "Choose a message to see which details AI picks out."
-            : "选一封来信，看看 AI 找出了哪些关键信息。"}
+            ? "Select a sample message to view its summary and Telegram notification status."
+            : "选择示例邮件，查看原文、摘要和 Telegram 推送状态。"}
         </p>
         <div className="inbox">
           <div className="mail-list">
@@ -169,7 +169,7 @@ export function Inbox({ en }: { en: boolean }) {
                   <p>
                     {code
                       ? en
-                        ? "Your GitHub login code expires in 10 minutes."
+                        ? "The GitHub sign-in code expires in 10 minutes."
                         : "GitHub 登录验证码，10 分钟内有效。"
                       : insight}
                   </p>
