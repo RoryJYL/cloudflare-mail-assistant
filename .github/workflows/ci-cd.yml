@@ -158,9 +158,14 @@ jobs:
     name: Deploy website to Cloudflare Pages
     needs: check
     if: needs.check.outputs.website == 'true' && github.repository == 'starriv/cloudflare-mail-assistant'
+    environment:
+      name: website-production
+      url: https://cloudflare-mail.starriv.net/
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v7
         with:
@@ -174,7 +179,8 @@ jobs:
         working-directory: ${{ runner.temp }}
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
         run: |
+          : "${CLOUDFLARE_API_TOKEN:?Missing CLOUDFLARE_PAGES_API_TOKEN in website-production}"
           "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" pages deploy "$GITHUB_WORKSPACE/website/dist" \
             --project-name=cloudflare-mail-assistant --branch=main --commit-hash="$GITHUB_SHA"

@@ -20,4 +20,4 @@ Vite 构建时用 React 渲染 `src/page.tsx` 和 `src/inbox.tsx`，浏览器只
 - 修改 `package-lock.json` 或 `.node-version` 会同时发布官网和 Worker。
 - 如需单独重发官网，在 GitHub Actions 的 CI/CD 页面选择 **Run workflow**，分支选 `main`，目标选 `website`。
 
-发布使用仓库密钥 `CLOUDFLARE_ACCOUNT_ID` 和 `CLOUDFLARE_PAGES_API_TOKEN`。未设置专用令牌时使用 `CLOUDFLARE_API_TOKEN`。令牌需要目标账户的 Cloudflare Pages 编辑权限。
+官网使用 GitHub Actions 环境 `website-production`，仅允许 `main` 分支部署。发布步骤读取仓库密钥 `CLOUDFLARE_ACCOUNT_ID` 和环境密钥 `CLOUDFLARE_PAGES_API_TOKEN`。该令牌仅授予目标账户的 `Pages Write`，权限覆盖该账户下的所有 Pages 项目。轮换时只需更新环境密钥，缺少该密钥时发布会停止。
