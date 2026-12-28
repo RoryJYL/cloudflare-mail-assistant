@@ -12,11 +12,13 @@ export function SelectionBar({
   inbound,
   batch,
   onClear,
+  onLimit,
   onDelete,
 }: {
   selected: readonly V1MessageSummaryDto[];
   inbound: boolean;
   batch: ReturnType<typeof useBatchMessages>;
+  onLimit: () => void;
   onClear: () => void;
   onDelete: () => void;
 }) {
@@ -56,9 +58,14 @@ export function SelectionBar({
         </Button>
       </div>
       {overLimit ? (
-        <span role="alert" className="text-xs font-medium text-glaze-danger-fg">
-          {t("messages.batchLimit", { limit: MAIL_BATCH_LIMIT })}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span role="alert" className="text-xs font-medium text-glaze-danger-fg">
+            {t("messages.batchLimit", { limit: MAIL_BATCH_LIMIT })}
+          </span>
+          <Button type="button" size="sm" variant="secondary" onClick={onLimit}>
+            {t("messages.keepFirst", { limit: MAIL_BATCH_LIMIT })}
+          </Button>
+        </div>
       ) : (
         <div className="flex flex-wrap items-center gap-1.5 max-sm:w-full max-sm:[&_button]:flex-auto max-sm:[&_button]:px-2 max-[430px]:[&_svg]:hidden">
           {inbound && (
@@ -71,6 +78,7 @@ export function SelectionBar({
             >
               <ReadIcon size={14} weight="bold" aria-hidden="true" />
               {read.op === "mark_read" ? t("mailbox.markRead") : t("mailbox.markUnread")}
+              {read.ids.length < selected.length && <span>({read.ids.length})</span>}
             </Button>
           )}
           <Button
@@ -82,6 +90,7 @@ export function SelectionBar({
           >
             <Archive size={14} weight="bold" aria-hidden="true" />
             {archive.op === "archive" ? t("mailbox.archive") : t("mailbox.unarchive")}
+            {archive.ids.length < selected.length && <span>({archive.ids.length})</span>}
           </Button>
           <Button type="button" variant="danger" size="sm" disabled={pending} onClick={onDelete}>
             <Trash size={14} weight="bold" aria-hidden="true" />

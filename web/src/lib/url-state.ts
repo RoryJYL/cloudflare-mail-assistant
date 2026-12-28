@@ -193,7 +193,8 @@ export function useViewState(): [
 export interface MailboxViewState {
   view: InboundMailboxView;
   q: string;
-  category: Category | "";
+  category: Category | "unclassified" | "";
+  hasAttachments: boolean;
   hasKeyInfo: KeyInfoField | "";
   unreadOnly: boolean;
   id: string;
@@ -216,7 +217,8 @@ export function parseMailboxState(search: string): MailboxViewState {
   return {
     view: rawView || mappedLegacy || "focus",
     q: (p.get("q") ?? "").trim(),
-    category: oneOf(CATEGORIES, p.get("category")),
+    category: oneOf([...CATEGORIES, "unclassified"] as const, p.get("category")),
+    hasAttachments: p.get("hasAttachments") === "1",
     hasKeyInfo: oneOf(KEY_INFO_FIELDS, p.get("hasKeyInfo")),
     unreadOnly: p.get("unreadOnly") === "1",
     id: p.get("id") ?? "",
@@ -228,6 +230,7 @@ export function serializeMailboxState(s: MailboxViewState): string {
   if (s.view !== "focus") p.set("view", s.view);
   if (s.q) p.set("q", s.q);
   if (s.category) p.set("category", s.category);
+  if (s.hasAttachments) p.set("hasAttachments", "1");
   if (s.hasKeyInfo) p.set("hasKeyInfo", s.hasKeyInfo);
   if (s.unreadOnly) p.set("unreadOnly", "1");
   if (s.id) p.set("id", s.id);
@@ -236,7 +239,7 @@ export function serializeMailboxState(s: MailboxViewState): string {
 }
 
 export function hasActiveMailboxFilters(f: MailboxFilters): boolean {
-  return Boolean(f.q || f.category || f.hasKeyInfo || f.unreadOnly);
+  return Boolean(f.q || f.category || f.hasAttachments || f.hasKeyInfo || f.unreadOnly);
 }
 
 export function useMailboxState(): [

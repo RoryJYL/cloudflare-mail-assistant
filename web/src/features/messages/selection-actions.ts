@@ -20,3 +20,22 @@ export function selectionActions(items: readonly SelectedMail[]): {
       : { op: "unarchive", ids },
   };
 }
+
+// Shift extends the last checkbox action in display order, including across loaded pages.
+export function toggleMailRange(
+  items: readonly { id: string }[],
+  checked: ReadonlySet<string>,
+  id: string,
+  anchor: string | null,
+) {
+  const next = new Set(checked);
+  const end = items.findIndex((m) => m.id === id);
+  if (end < 0) return next;
+  const start = items.findIndex((m) => m.id === anchor);
+  const range = start < 0 ? [{ id }] : items.slice(Math.min(start, end), Math.max(start, end) + 1);
+  for (const m of range) {
+    if (checked.has(id)) next.delete(m.id);
+    else next.add(m.id);
+  }
+  return next;
+}

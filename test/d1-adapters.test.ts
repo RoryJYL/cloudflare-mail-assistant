@@ -5,6 +5,7 @@ import { D1DashboardRepository } from "../src/adapters/d1-dashboard";
 import { D1PolicyStore } from "../src/adapters/d1-policy-store";
 import { D1MessageStore } from "../src/adapters/d1-store";
 import { D1MailboxRepository } from "../src/api/mailbox-repo";
+import { parseV1MessageQuery } from "../src/api/schemas";
 import type { MessageRecord } from "../src/domain/types";
 
 function createSqliteD1(): D1Database {
@@ -116,6 +117,39 @@ describe("D1 adapters (real SQLite)", () => {
       .prepare("SELECT id FROM messages WHERE deleted_at IS NULL")
       .all<{ id: string }>();
     expect(left.results.map((r) => r.id)).toEqual(["keep-recent"]);
+  });
+
+  it("附件、未分类和关键字在翻页前共同筛选", async () => {
+    const db = createSqliteD1();
+    const store = new D1MessageStore(db);
+    const mailbox = new D1MailboxRepository(db);
+    for (const id of ["first", "second", "plain", "other", "classified"]) {
+      await store.save(
+        makeRecord(id, {
+          category: id === "classified" ? "personal" : null,
+          subject: id === "other" ? "other" : "budget",
+          hasAttachments: id !== "plain",
+        }),
+      );
+    }
+    const filters = parseV1MessageQuery(
+      new URLSearchParams("view=all&category=unclassified&q=budget&hasAttachments=1&limit=1"),
+    );
+    const page = await mailbox.list(filters, new Date());
+    const next = await mailbox.list(
+      parseV1MessageQuery(
+        new URLSearchParams({
+          view: "all",
+          category: "unclassified",
+          q: "budget",
+          hasAttachments: "true",
+          cursor: page.nextCursor ?? "",
+        }),
+      ),
+      new Date(),
+    );
+    expect([...page.items, ...next.items].map((m) => m.id).sort()).toEqual(["first", "second"]);
+    expect(next.nextCursor).toBeNull();
   });
 
   it("分页同步不会跳过同一 seq 分组的剩余行", async () => {

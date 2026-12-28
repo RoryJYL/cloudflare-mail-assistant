@@ -46,16 +46,25 @@ function viewBadgeCount(view: InboundMailboxView, counts?: MailboxCounts): numbe
 export function MessageFilters({ filters, counts, onChange, search }: MessageFiltersProps) {
   const { t } = useTranslation();
   const filterId = useId();
-  const count = [filters.category, filters.hasKeyInfo, filters.unreadOnly].filter(Boolean).length;
+  const viewCount = viewBadgeCount(filters.view, counts);
+  const count = [
+    filters.category,
+    filters.hasKeyInfo,
+    filters.hasAttachments,
+    filters.unreadOnly,
+  ].filter(Boolean).length;
   const [showFilters, setShowFilters] = useState(count > 0);
   function clearFilters() {
-    onChange({ category: "", hasKeyInfo: "", unreadOnly: false });
+    onChange({ category: "", hasKeyInfo: "", hasAttachments: false, unreadOnly: false });
     document.getElementById(`${filterId}-search`)?.focus();
   }
 
   const categoryOptions: SelectOption[] = [
     { value: ALL_VALUE, label: t("messages.allCategories") },
-    ...CATEGORY_ORDER.map((c) => ({ value: c, label: t(`domain.categories.${c}`) })),
+    ...[...CATEGORY_ORDER, "unclassified" as const].map((c) => ({
+      value: c,
+      label: t(`domain.categories.${c}`),
+    })),
   ];
 
   const keyInfoOptions: SelectOption[] = [
@@ -70,16 +79,18 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
     <div className="flex flex-col gap-3.5">
       <div className="flex items-center gap-2 md:hidden">
         <Select
-          aria-label={t("mailbox.viewsAria")}
+          aria-label={
+            viewCount && filters.view !== "snoozed"
+              ? `${t("mailbox.viewsAria")} · ${t("mailbox.unreadCount", { count: viewCount })}`
+              : t("mailbox.viewsAria")
+          }
           value={filters.view}
           options={INBOUND_MAILBOX_VIEWS.map((view) => {
             const count = viewBadgeCount(view, counts);
             const label = t(`mailbox.views.${view}`);
             return {
               value: view,
-              label: count
-                ? `${label} · ${view === "snoozed" ? count : t("mailbox.unreadCount", { count })}`
-                : label,
+              label: count ? `${label} · ${count}` : label,
             };
           })}
           onValueChange={(view) => onChange({ view: view as InboundMailboxView })}
@@ -109,6 +120,11 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
               key={v}
               type="button"
               aria-pressed={active}
+              aria-label={
+                badge && v !== "snoozed"
+                  ? `${t(`mailbox.views.${v}`)} · ${t("mailbox.unreadCount", { count: badge })}`
+                  : undefined
+              }
               onClick={() => !active && onChange({ view: v })}
               className={cn(
                 "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent forced-colors:aria-[pressed=true]:outline-2",
@@ -179,7 +195,12 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
               />
             </div>
 
-            <div className="px-1.5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1">
+              <Checkbox
+                checked={filters.hasAttachments}
+                onCheckedChange={(checked) => onChange({ hasAttachments: Boolean(checked) })}
+                label={t("mailbox.hasAttachments")}
+              />
               <Checkbox
                 checked={filters.unreadOnly}
                 onCheckedChange={(checked) => onChange({ unreadOnly: Boolean(checked) })}
@@ -198,6 +219,7 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
                 {[
                   filters.category && t(`domain.categories.${filters.category}`),
                   filters.hasKeyInfo && t(`mailbox.keyInfoFilter.${filters.hasKeyInfo}`),
+                  filters.hasAttachments && t("mailbox.hasAttachments"),
                   filters.unreadOnly && t("mailbox.unreadOnly"),
                 ]
                   .filter(Boolean)

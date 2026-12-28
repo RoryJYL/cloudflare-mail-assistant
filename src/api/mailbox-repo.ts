@@ -37,7 +37,8 @@ export {
 export interface V1MessageQuery {
   view: MailboxView;
   direction?: MessageDirection;
-  category?: Category;
+  category?: Category | "unclassified";
+  hasAttachments?: boolean;
   importance?: Importance;
   unreadOnly?: boolean;
   hasKeyInfo?: KeyInfoField;
@@ -140,7 +141,10 @@ export class D1MailboxRepository implements MailboxRepository {
       where.push("direction = ?");
       binds.push(query.direction);
     }
-    if (query.category) {
+    if (query.hasAttachments) where.push("has_attachments = 1");
+    if (query.category === "unclassified") {
+      where.push("category IS NULL");
+    } else if (query.category) {
       where.push("category = ?");
       binds.push(query.category);
     }

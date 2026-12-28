@@ -55,6 +55,7 @@ describe("URL 状态", () => {
       q: "",
       category: "",
       hasKeyInfo: "",
+      hasAttachments: false,
       unreadOnly: true,
       id: "",
     });
@@ -63,6 +64,12 @@ describe("URL 状态", () => {
       const state = { ...parseMailboxState(""), view };
       expect(parseMailboxState(serializeMailboxState(state)).view).toBe(view);
     }
+    const filtered = parseMailboxState("?category=unclassified&hasAttachments=1");
+    expect(hasActiveMailboxFilters(filtered)).toBe(true);
+    expect(serializeMailboxState(filtered)).toBe("?category=unclassified&hasAttachments=1");
+    expect(hasActiveMailboxFilters(parseMailboxState("?category=bogus&hasAttachments=0"))).toBe(
+      false,
+    );
     const s = parseMailboxState("?view=snoozed&hasKeyInfo=verificationCode&q=otp&id=m1");
     expect(hasActiveMailboxFilters(s)).toBe(true);
     expect(serializeMailboxState(s)).toBe("?view=snoozed&q=otp&hasKeyInfo=verificationCode&id=m1");

@@ -37,7 +37,8 @@ export interface MailboxListParams {
   view: MailboxView;
   direction?: MessageDirection;
   q?: string;
-  category?: Category | "";
+  category?: Category | "unclassified" | "";
+  hasAttachments?: boolean;
   hasKeyInfo?: KeyInfoField | "";
   unreadOnly?: boolean;
 }
@@ -150,6 +151,7 @@ export const mailboxApi = {
         direction: filters.direction || undefined,
         q: filters.q || undefined,
         category: filters.category || undefined,
+        hasAttachments: filters.hasAttachments ? "1" : undefined,
         hasKeyInfo: filters.hasKeyInfo || undefined,
         unreadOnly: filters.unreadOnly ? "1" : undefined,
         cursor: cursor ?? undefined,
@@ -310,12 +312,12 @@ export function useThread(threadId: string, enabled = true) {
 }
 
 function invalidateMailboxState(client: QueryClient) {
-  void client.invalidateQueries({ queryKey: mailboxKeys.lists() });
+  const lists = client.invalidateQueries({ queryKey: mailboxKeys.lists() });
   void client.invalidateQueries({ queryKey: mailboxKeys.counts() });
   void client.invalidateQueries({ queryKey: mailboxKeys.threads() });
   void client.invalidateQueries({ queryKey: messageKeys.lists() });
   void client.invalidateQueries({ queryKey: statsKeys.all });
-  return client.invalidateQueries({ queryKey: glanceKeys.all });
+  return Promise.all([lists, client.invalidateQueries({ queryKey: glanceKeys.all })]);
 }
 
 export function usePatchMessage(onError?: (error: Error) => void) {

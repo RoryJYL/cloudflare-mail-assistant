@@ -17,16 +17,22 @@ export const MailAddressSchema = z.object({
   name: z.string().trim().max(120).optional(),
 });
 
+const enabledFilter = z
+  .enum(["1", "true", "0", "false"])
+  .optional()
+  .catch(undefined)
+  .transform((v) => (v === "1" || v === "true" ? true : undefined));
+
 const V1MessageQuerySchema = z.object({
   view: z.enum(MAILBOX_VIEWS).catch("focus"),
   direction: z.enum(DIRECTIONS).optional().catch(undefined),
-  category: z.enum(CATEGORIES).optional().catch(undefined),
-  importance: z.enum(IMPORTANCE).optional().catch(undefined),
-  unreadOnly: z
-    .enum(["1", "true", "0", "false"])
+  category: z
+    .enum([...CATEGORIES, "unclassified"])
     .optional()
-    .catch(undefined)
-    .transform((v) => (v === "1" || v === "true" ? true : undefined)),
+    .catch(undefined),
+  importance: z.enum(IMPORTANCE).optional().catch(undefined),
+  unreadOnly: enabledFilter,
+  hasAttachments: enabledFilter,
   hasKeyInfo: z.enum(KEY_INFO_FIELDS).optional().catch(undefined),
   threadId: z.string().trim().min(1).max(255).optional().catch(undefined),
   q: z
@@ -57,6 +63,7 @@ export function parseV1MessageQuery(params: URLSearchParams): V1MessageQuery {
   if (q.direction) out.direction = q.direction;
   if (q.category) out.category = q.category;
   if (q.importance) out.importance = q.importance;
+  if (q.hasAttachments) out.hasAttachments = true;
   if (q.unreadOnly) out.unreadOnly = q.unreadOnly;
   if (q.hasKeyInfo) out.hasKeyInfo = q.hasKeyInfo;
   if (q.threadId) out.threadId = q.threadId;

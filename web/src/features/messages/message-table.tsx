@@ -13,14 +13,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { MailHeading, MailMatch, SelectLoaded } from "@/features/messages/mail-list-parts";
 import { useDateFormat } from "@/lib/format";
 import { categoryHue, STORED_ACTION_STATUS, storedActionLabel } from "@/lib/labels";
+import type { MailboxFilters } from "@/lib/url-state";
 
 export const senderOf = (m: { fromName: string | null; fromAddress: string }) =>
   m.fromName ? `${m.fromName} <${m.fromAddress}>` : m.fromAddress;
 
 export function MessageTable({
   items,
+  keyword,
+  hasMore,
+  pending,
+  category,
+  onCategory,
   selectedId,
   checkedIds,
   onToggleCheck,
@@ -30,22 +37,24 @@ export function MessageTable({
   onDeleteOne,
   onOpen,
 }: {
+  keyword: string;
+  hasMore: boolean;
+  pending: boolean;
+  category: MailboxFilters["category"];
+  onCategory: (value: MailboxFilters["category"]) => void;
   items: V1MessageSummaryDto[];
   selectedId?: string;
   checkedIds: ReadonlySet<string>;
-  onToggleCheck: (id: string) => void;
+  onToggleCheck: (id: string, shift: boolean) => void;
   onToggleAll: () => void;
   onToggleStar: (id: string, nextStarred: boolean) => void;
   onCopyValue: (label: string, value: string) => void;
-  onDeleteOne: (id: string) => void;
+  onDeleteOne: (item: V1MessageSummaryDto) => void;
   onOpen: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const fmt = useDateFormat();
   const checkedCount = items.reduce((n, m) => n + (checkedIds.has(m.id) ? 1 : 0), 0);
-  const allChecked = items.length > 0 && checkedCount === items.length;
-  const someChecked = checkedCount > 0 && !allChecked;
-
   return (
     <Table
       density="comfortable"
@@ -56,16 +65,15 @@ export function MessageTable({
     >
       <TableHeader>
         <TableRow>
-          <TableHead scope="col" className="w-20 pr-0">
-            <Checkbox
-              indeterminate={someChecked}
-              checked={allChecked}
-              onCheckedChange={onToggleAll}
-              aria-label={t("messages.selectAllAria")}
-              className="size-6 align-middle"
-            />
+          <SelectLoaded
+            count={items.length}
+            checked={checkedCount}
+            pending={pending}
+            onToggleAll={onToggleAll}
+          />
+          <TableHead scope="col">
+            <MailHeading label={t("messages.colMail")} count={items.length} hasMore={hasMore} />
           </TableHead>
-          <TableHead scope="col">{t("messages.colMail")}</TableHead>
           <TableHead scope="col">{t("messages.colCategory")}</TableHead>
           <TableHead scope="col">{t("messages.colOutcome")}</TableHead>
           <TableHead scope="col" align="right">
@@ -78,12 +86,21 @@ export function MessageTable({
       </TableHeader>
       <TableBody>
         {items.map((m) => {
-          const subject = m.subject || t("common.noSubject");
+          const subject = m.subject.trim() || t("common.noSubject");
           const counterparty = senderOf(m);
           const dmarcFailed = m.dmarc === "fail" || m.dmarc === "softfail";
           const checked = checkedIds.has(m.id);
           const unread = !m.isRead;
-          const preview = m.summary || m.snippet;
+          const preview =
+            keyword && m.snippet?.toLowerCase().includes(keyword.toLowerCase())
+              ? m.snippet
+              : m.summary || m.snippet;
+          const categoryValue = m.category ?? "unclassified";
+          const categoryLabel = t(`domain.categories.${categoryValue}`);
+          const categoryAction = t(
+            category === categoryValue ? "messages.removeCategory" : "messages.filterByCategory",
+            { category: categoryLabel },
+          );
 
           const chips: [string, string | undefined][] = [
             [t("messages.detail.otp"), m.keyInfo.verificationCode],
@@ -109,7 +126,20 @@ export function MessageTable({
                 <div className="flex items-center gap-2">
                   <Checkbox
                     checked={checked}
-                    onCheckedChange={() => onToggleCheck(m.id)}
+                    disabled={pending}
+                    title={t("messages.rangeHint")}
+                    onMouseDown={(event) => {
+                      if (event.shiftKey) {
+                        event.preventDefault();
+                        event.currentTarget.focus({ preventScroll: true });
+                      }
+                    }}
+                    onCheckedChange={(_, details) =>
+                      onToggleCheck(
+                        m.id,
+                        "shiftKey" in details.event && Boolean(details.event.shiftKey),
+                      )
+                    }
                     aria-label={t("messages.selectRowAria", { subject })}
                     className="size-6 align-middle"
                   />
@@ -117,6 +147,8 @@ export function MessageTable({
                     type="button"
                     aria-label={`${m.isStarred ? t("mailbox.unstar") : t("mailbox.star")} · ${subject}`}
                     aria-pressed={m.isStarred}
+                    title={m.isStarred ? t("mailbox.unstar") : t("mailbox.star")}
+                    disabled={pending}
                     onClick={() => onToggleStar(m.id, !m.isStarred)}
                     className={cn(
                       "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent",
@@ -130,7 +162,10 @@ export function MessageTable({
                 </div>
               </TableCell>
 
-              <th scope="row" className="px-3.5 py-3 text-left font-normal max-w-[460px]">
+              <th
+                scope="row"
+                className="px-3.5 py-3 text-left font-normal [overflow-wrap:anywhere]"
+              >
                 <div className="flex items-center gap-1.5">
                   {unread && (
                     <span
@@ -140,6 +175,7 @@ export function MessageTable({
                   )}
                   <button
                     type="button"
+                    data-mail-subject=""
                     title={subject}
                     aria-label={[
                       unread && t("mailbox.unread"),
@@ -157,7 +193,7 @@ export function MessageTable({
                       unread ? "font-bold text-glaze-ink" : "font-medium text-glaze-ink/90",
                     )}
                   >
-                    {subject}
+                    <MailMatch text={subject} keyword={keyword} />
                   </button>
                   {m.hasAttachments && (
                     <Paperclip
@@ -167,32 +203,40 @@ export function MessageTable({
                       aria-hidden="true"
                     />
                   )}
-                  {m.escalated && (
-                    <HueTag hue="periwinkle" tone="neutral" size="xs" className="shrink-0">
-                      {t("messages.reviewedBadge")}
-                    </HueTag>
-                  )}
-                  {dmarcFailed && (
-                    <HueTag hue="coral" size="xs" className="shrink-0">
-                      {t("messages.dmarcWarn")}
-                    </HueTag>
-                  )}
                 </div>
 
                 <div title={counterparty} className="mt-0.5 truncate text-[12px] text-glaze-subtle">
-                  {counterparty}
+                  <MailMatch text={counterparty} keyword={keyword} />
                 </div>
 
                 {preview && (
-                  <p className="m-0 mt-1 line-clamp-1 text-[12.5px] text-glaze-muted">{preview}</p>
+                  <p className="m-0 mt-1 line-clamp-1 text-[12.5px] text-glaze-muted">
+                    <MailMatch text={preview} keyword={keyword} />
+                  </p>
                 )}
 
-                {activeChips.length > 0 && (
+                {(m.archivedAt || m.escalated || dmarcFailed || activeChips.length > 0) && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    {m.archivedAt && (
+                      <HueTag tone="neutral" size="xs">
+                        {t("mailbox.views.archived")}
+                      </HueTag>
+                    )}
+                    {m.escalated && (
+                      <HueTag hue="periwinkle" tone="neutral" size="xs" className="shrink-0">
+                        {t("messages.reviewedBadge")}
+                      </HueTag>
+                    )}
+                    {dmarcFailed && (
+                      <HueTag hue="coral" size="xs" className="shrink-0">
+                        {t("messages.dmarcWarn")}
+                      </HueTag>
+                    )}
                     {activeChips.map(([label, value]) => (
                       <button
                         key={label}
                         type="button"
+                        aria-label={`${t("common.copy")} ${label} · ${value}`}
                         title={`${t("common.copy")} ${label}: ${value}`}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -212,15 +256,24 @@ export function MessageTable({
               </th>
 
               <TableCell className="whitespace-nowrap">
-                {m.category ? (
-                  <HueTag hue={categoryHue(m.category)} size="sm">
-                    {t(`domain.categories.${m.category}`)}
+                <button
+                  type="button"
+                  className="inline-flex min-h-8 cursor-pointer items-center rounded-full outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-glaze-accent"
+                  title={categoryAction}
+                  aria-label={categoryAction}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCategory(category === categoryValue ? "" : categoryValue);
+                  }}
+                >
+                  <HueTag
+                    tone={m.category ? "soft" : "neutral"}
+                    hue={m.category ? categoryHue(m.category) : "accent"}
+                    size="sm"
+                  >
+                    {categoryLabel}
                   </HueTag>
-                ) : (
-                  <span className="text-[12.5px] text-glaze-subtle">
-                    {t("domain.categories.unclassified")}
-                  </span>
-                )}
+                </button>
               </TableCell>
 
               <TableCell className="whitespace-nowrap">
@@ -233,7 +286,9 @@ export function MessageTable({
                 align="right"
                 className="whitespace-nowrap font-glaze-mono text-[12.5px] text-glaze-muted"
               >
-                <time dateTime={m.receivedAt}>{fmt.short(m.receivedAt)}</time>
+                <time title={fmt.full(m.receivedAt)} dateTime={m.receivedAt}>
+                  {fmt.short(m.receivedAt)}
+                </time>
               </TableCell>
 
               <TableCell
@@ -247,7 +302,8 @@ export function MessageTable({
                   type="button"
                   aria-label={`${t("messages.delete")}: ${subject}`}
                   title={t("messages.delete")}
-                  onClick={() => onDeleteOne(m.id)}
+                  disabled={pending}
+                  onClick={() => onDeleteOne(m)}
                   className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-glaze-subtle opacity-70 transition-colors outline-none hover:bg-glaze-danger-bg hover:text-glaze-danger-fg hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-glaze-accent group-hover:opacity-100"
                 >
                   <Trash size={15} weight="bold" aria-hidden="true" />

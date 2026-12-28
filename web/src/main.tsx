@@ -5,9 +5,22 @@ import { createRoot } from "react-dom/client";
 import { queryClient } from "@/api";
 import { ToastProvider } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { usePage } from "@/lib/url-state";
 import { App } from "./app";
 import "./i18n";
 import "./styles/index.css";
+
+function Dashboard() {
+  const page = usePage();
+  // Leave the sticky batch actions reachable while the previous toast is visible.
+  return (
+    <ToastProvider
+      position={page === "messages" || page === "sent" ? "top-center" : "bottom-right"}
+    >
+      <App />
+    </ToastProvider>
+  );
+}
 
 const root = document.getElementById("root");
 if (!root) throw new Error("缺少 #root 挂载点");
@@ -17,9 +30,7 @@ createRoot(root).render(
     <QueryClientProvider client={queryClient}>
       <IconContext.Provider value={{ weight: "regular" }}>
         <TooltipProvider delay={160}>
-          <ToastProvider position="bottom-right">
-            <App />
-          </ToastProvider>
+          <Dashboard />
         </TooltipProvider>
       </IconContext.Provider>
     </QueryClientProvider>

@@ -41,6 +41,7 @@ export function StatTiles({ stats }: { stats: StatsResponse | undefined }) {
         q: "",
         category: "",
         hasKeyInfo: "",
+        hasAttachments: false,
         unreadOnly: false,
         id: "",
       })}`,

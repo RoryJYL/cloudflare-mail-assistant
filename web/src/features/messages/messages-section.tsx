@@ -1,13 +1,11 @@
-import { Trash } from "@phosphor-icons/react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useBatchMessages, useMailboxCounts, useMailboxMessages } from "@/api";
+import { useMailboxCounts, useMailboxMessages } from "@/api";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
-import { Dialog } from "@/components/dialogs";
 import { Button } from "@/components/ui/button";
 import { Tile } from "@/components/ui/tile";
-import { useToast } from "@/components/ui/toast";
 import { GlanceMiniBar } from "@/features/glance/glance-mini-bar";
+import { DeleteMessagesDialog } from "@/features/messages/delete-messages-dialog";
 import { SelectionBar } from "@/features/messages/selection-bar";
 import { useMailAction } from "@/features/messages/use-mail-action";
 import { useMailSearch } from "@/features/messages/use-mail-search";
@@ -37,23 +35,24 @@ export function MessagesSection({
   onDeleted,
 }: MessagesSectionProps) {
   const { t } = useTranslation();
-  const toast = useToast();
+
   const search = useMailSearch(filters.q, onChange);
   const query = useMailboxMessages({ ...filters, direction: "inbound" }, !search.invalid);
   const countsQuery = useMailboxCounts();
-  const batch = useBatchMessages();
+
   const patch = useMailAction();
 
   const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   const filtered = hasActiveMailboxFilters(filters);
+  const filterStart = useRef<HTMLDivElement>(null);
   const onlySearch =
-    Boolean(filters.q) && !filters.category && !filters.hasKeyInfo && !filters.unreadOnly;
+    Boolean(filters.q) &&
+    !filters.category &&
+    !filters.hasAttachments &&
+    !filters.hasKeyInfo &&
+    !filters.unreadOnly;
 
-  const { checkedIds, setCheckedIds, selected, toggleCheck, toggleAll } = useMailSelection(
-    items,
-    JSON.stringify([search.pending, filters]),
-  );
-  const [confirmIds, setConfirmIds] = useState<string[] | null>(null);
+  const selection = useMailSelection(items, JSON.stringify([search.pending, filters]));
 
   const handleToggleStar = useCallback(
     (id: string, nextStarred: boolean) => {
@@ -66,38 +65,17 @@ export function MessagesSection({
   const handleCopyValue = (label: string, value: string) =>
     void copy(value, t("mailbox.copiedValue", { label }));
 
-  async function confirmDelete() {
-    if (!confirmIds?.length) return;
-    const ids = confirmIds;
-    try {
-      const res = await batch.mutateAsync({ ids, op: "delete" });
-      setConfirmIds(null);
-      setCheckedIds((prev) => {
-        const next = new Set(prev);
-        for (const id of ids) next.delete(id);
-        return next;
-      });
-      onDeleted?.(ids);
-      toast({ title: t("messages.deleteSuccess", { count: res.affected }), status: "normal" });
-    } catch (err) {
-      toast({
-        title: t("messages.deleteFailed", {
-          message: err instanceof Error ? err.message : String(err),
-        }),
-        status: "error",
-      });
-    }
-  }
-
   return (
     <Tile size="f" tone="white" className="flex flex-col gap-4">
       <GlanceMiniBar />
-      <MessageFilters
-        search={search}
-        filters={filters}
-        counts={countsQuery.data}
-        onChange={onChange}
-      />
+      <div ref={filterStart} tabIndex={-1} className="outline-none">
+        <MessageFilters
+          search={search}
+          filters={filters}
+          counts={countsQuery.data}
+          onChange={onChange}
+        />
+      </div>
 
       {search.invalid ? (
         <p
@@ -113,13 +91,7 @@ export function MessagesSection({
         </p>
       ) : (
         <>
-          <SelectionBar
-            selected={selected}
-            inbound={true}
-            batch={batch}
-            onClear={() => setCheckedIds(new Set())}
-            onDelete={() => setConfirmIds(selected.map((m) => m.id))}
-          />
+          <SelectionBar {...selection.bar} inbound={true} />
 
           {query.isError && !query.isFetchNextPageError && (
             <AlertBannerCard
@@ -140,28 +112,58 @@ export function MessagesSection({
                     ? t("messages.emptyFiltered")
                     : t(`mailbox.empty.${filters.view}`)}
               </p>
-              {filters.view !== "all" && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className={filtered ? "" : "md:hidden"}
-                  onClick={() => onChange({ view: "all" })}
-                >
-                  {filtered ? t("messages.expandSearch") : t("mailbox.views.all")}
-                </Button>
-              )}
+              <div className="flex flex-wrap justify-center gap-2">
+                {filters.view !== "all" && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className={filtered ? "" : "md:hidden"}
+                    onClick={() => onChange({ view: "all" })}
+                  >
+                    {!filtered
+                      ? t("mailbox.views.all")
+                      : onlySearch
+                        ? t("messages.expandSearch")
+                        : t("messages.expandFiltered")}
+                  </Button>
+                )}
+                {filters.q && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      onChange({
+                        q: "",
+                        category: "",
+                        hasKeyInfo: "",
+                        hasAttachments: false,
+                        unreadOnly: false,
+                      });
+                      filterStart.current?.querySelector("input")?.focus();
+                    }}
+                  >
+                    {onlySearch ? t("messages.clearSearch") : t("messages.clearAll")}
+                  </Button>
+                )}
+              </div>
             </div>
           ) : (
             <MessageTable
               items={items}
               selectedId={selectedId}
-              checkedIds={checkedIds}
-              onToggleCheck={toggleCheck}
-              onToggleAll={toggleAll}
+              {...selection.table}
+              keyword={filters.q}
+              hasMore={Boolean(query.hasNextPage)}
               onToggleStar={handleToggleStar}
               onCopyValue={handleCopyValue}
-              onDeleteOne={(id) => setConfirmIds([id])}
+              onCategory={(category) => {
+                onChange({ category });
+                filterStart.current?.focus({ preventScroll: true });
+                filterStart.current?.scrollIntoView({ block: "nearest" });
+              }}
+              category={filters.category}
               onOpen={onOpen}
             />
           )}
@@ -181,43 +183,19 @@ export function MessagesSection({
                 type="button"
                 variant="secondary"
                 onClick={() => query.fetchNextPage()}
-                disabled={query.isFetchingNextPage}
+                disabled={query.isFetching || selection.batch.isPending}
               >
-                {query.isFetchingNextPage ? t("common.loading") : t("messages.loadMore")}
+                {query.isFetchingNextPage
+                  ? t("common.loading")
+                  : query.isFetchNextPageError
+                    ? t("common.retry")
+                    : t("messages.loadMore")}
               </Button>
             </div>
           )}
         </>
       )}
-      <Dialog
-        open={confirmIds !== null}
-        onOpenChange={(open) => {
-          if (!open && !batch.isPending) setConfirmIds(null);
-        }}
-        title={t("messages.deleteConfirmTitle", { count: confirmIds?.length ?? 0 })}
-        description={t("messages.deleteConfirmDesc", { count: confirmIds?.length ?? 0 })}
-        footer={
-          <div className="flex justify-end gap-2.5">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setConfirmIds(null)}
-              disabled={batch.isPending}
-            >
-              {t("messages.cancel")}
-            </Button>
-            <Button
-              type="button"
-              variant="danger"
-              onClick={() => void confirmDelete()}
-              disabled={batch.isPending}
-            >
-              <Trash size={15} weight="bold" aria-hidden="true" />
-              {batch.isPending ? t("messages.deleting") : t("messages.delete")}
-            </Button>
-          </div>
-        }
-      />
+      <DeleteMessagesDialog {...selection.deletion} onDeleted={onDeleted} />
     </Tile>
   );
 }
