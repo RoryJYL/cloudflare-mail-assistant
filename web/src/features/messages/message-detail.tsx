@@ -51,8 +51,8 @@ import { PRESS_CLASS } from "@/lib/motion";
 import { safeSetMailHtml } from "@/lib/safe-html";
 import { useCopy } from "@/lib/use-copy";
 import type { ComposeSeed } from "./compose-dialog";
+import { attachmentSize, replySubject } from "./mail-content";
 import { senderOf } from "./message-table";
-
 import { snoozeOptions } from "./snooze";
 
 export function MessageDetail({
@@ -116,12 +116,14 @@ export function MessageDetail({
   }
 
   function openManualReply(m: V1MessageDetailDto) {
-    const subject = /^re:/i.test(m.subject) ? m.subject : `Re: ${m.subject}`;
+    const subject = replySubject(m.subject);
+    const excerpt = m.snippet || undefined;
     if (m.direction === "outbound") {
       // Following up on mail we sent: address the original recipients, not ourselves
       onOpenCompose({
         replyToMessageId: m.id,
         threadId: m.threadId,
+        ...(excerpt ? { excerpt } : {}),
         to: m.toAddress
           .split(",")
           .map((a) => a.trim())
@@ -136,6 +138,8 @@ export function MessageDetail({
     onOpenCompose({
       replyToMessageId: m.id,
       threadId: m.threadId,
+      ...(excerpt ? { excerpt } : {}),
+      ...(replyAddr !== m.fromAddress ? { originalSender: m.fromAddress } : {}),
       to: [
         {
           address: replyAddr,
@@ -149,6 +153,7 @@ export function MessageDetail({
   return (
     <>
       <Drawer
+        bodyKey={id}
         open={id !== ""}
         onOpenChange={(open) => {
           if (!open) {
@@ -170,23 +175,25 @@ export function MessageDetail({
               {query.data.hasRaw && (
                 <a
                   href={mailboxApi.rawUrl(query.data.id)}
+                  aria-label={t("messages.detail.downloadRaw")}
+                  title={t("messages.detail.downloadRaw")}
                   download={`${query.data.id}.eml`}
                   className={`inline-flex me-auto min-h-9 items-center justify-center gap-2 rounded-full bg-glaze-pill px-3 text-center text-[13.5px] font-semibold text-glaze-ink no-underline hover:bg-glaze-line/70 ${PRESS_CLASS}`}
                 >
                   <DownloadSimple size={16} weight="bold" aria-hidden="true" />
-                  {t("messages.detail.downloadRaw")}
+                  <span className="max-[480px]:hidden">{t("messages.detail.downloadRaw")}</span>
                 </a>
               )}
               <Button
                 type="button"
-                variant="ghost"
+                variant="primary"
                 size="sm"
-                onClick={() => setConfirmOpen(true)}
-                disabled={batch.isPending}
-                className="shrink-0 text-glaze-danger-fg hover:bg-glaze-coral-100 hover:text-glaze-coral-700"
+                onClick={() => openManualReply(query.data)}
               >
-                <Trash size={15} weight="bold" aria-hidden="true" />
-                {t("messages.delete")}
+                <ArrowBendUpLeft size={15} weight="bold" aria-hidden="true" />
+                {query.data.direction === "outbound"
+                  ? t("outbox.followUpBtn")
+                  : t("mailbox.compose.replyTitle")}
               </Button>
             </div>
           ) : undefined
@@ -195,7 +202,19 @@ export function MessageDetail({
         {query.data ? (
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2.5">
-              <DetailActionToolbar m={query.data} onReply={() => openManualReply(query.data)} />
+              <DetailActionToolbar m={query.data}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setConfirmOpen(true)}
+                  disabled={batch.isPending}
+                  className="ms-auto shrink-0 text-glaze-danger-fg hover:bg-glaze-coral-100 hover:text-glaze-coral-700"
+                >
+                  <Trash size={15} weight="bold" aria-hidden="true" />
+                  <span className="max-sm:sr-only">{t("messages.delete")}</span>
+                </Button>
+              </DetailActionToolbar>
               <DetailStatusBadges m={query.data} />
             </div>
             <DetailBody
@@ -206,7 +225,7 @@ export function MessageDetail({
             />
           </div>
         ) : query.isError ? (
-          <p className="m-0 text-[14px] text-glaze-danger-fg">{query.error.message}</p>
+          <ReadError message={query.error.message} retry={() => void query.refetch()} />
         ) : (
           <p className="m-0 text-[14px] text-glaze-subtle" aria-live="polite">
             {t("messages.detail.loading")}
@@ -220,7 +239,12 @@ export function MessageDetail({
           if (!open && !batch.isPending) setConfirmOpen(false);
         }}
         title={t("messages.deleteConfirmTitle", { count: 1 })}
-        description={t("messages.deleteConfirmDesc", { count: 1 })}
+        description={
+          <>
+            <strong className="mb-2 line-clamp-3 [overflow-wrap:anywhere]">{title}</strong>
+            {t("messages.deleteConfirmDesc", { count: 1 })}
+          </>
+        }
         footer={
           <div className="flex justify-end gap-2.5">
             <Button
@@ -247,7 +271,7 @@ export function MessageDetail({
   );
 }
 
-function DetailActionToolbar({ m, onReply }: { m: V1MessageDetailDto; onReply: () => void }) {
+function DetailActionToolbar({ m, children }: { m: V1MessageDetailDto; children: ReactNode }) {
   const { t } = useTranslation();
   const toast = useToast();
   const patch = useMailAction();
@@ -279,11 +303,6 @@ function DetailActionToolbar({ m, onReply }: { m: V1MessageDetailDto; onReply: (
     });
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="primary" size="sm" onClick={onReply}>
-        <ArrowBendUpLeft size={14} weight="bold" aria-hidden="true" />
-        {m.direction === "outbound" ? t("outbox.followUpBtn") : t("mailbox.compose.replyTitle")}
-      </Button>
-
       <Button
         type="button"
         variant="secondary"
@@ -340,6 +359,7 @@ function DetailActionToolbar({ m, onReply }: { m: V1MessageDetailDto; onReply: (
           }
         />
       )}
+      {children}
     </div>
   );
 }
@@ -379,6 +399,13 @@ function DetailStatusBadges({ m }: { m: V1MessageDetailDto }) {
       {m.importance === "high" && (
         <HueTag hue="peach">{t("messages.detail.highImportance")}</HueTag>
       )}
+      <time
+        dateTime={m.receivedAt}
+        className="ms-auto text-xs text-glaze-muted tabular-nums"
+        title={fmt.full(m.receivedAt)}
+      >
+        {fmt.short(m.receivedAt)}
+      </time>
       {m.snoozedUntil && (
         <HueTag hue="lilac">
           {t("mailbox.snooze.untilBadge", { time: fmt.short(m.snoozedUntil) })}
@@ -628,11 +655,25 @@ function MetadataCard({ m }: { m: V1MessageDetailDto }) {
         <dd className="m-0 text-glaze-ink [overflow-wrap:anywhere]">{senderOf(m)}</dd>
         <dt className="font-medium text-glaze-muted">{t("messages.detail.to")}</dt>
         <dd className="m-0 text-glaze-ink [overflow-wrap:anywhere]">{m.toAddress}</dd>
+        {m.replyTo && m.replyTo !== m.fromAddress && (
+          <>
+            <dt className="font-medium text-glaze-muted">{t("mailbox.body.replyTo")}</dt>
+            <dd className="m-0 text-glaze-ink [overflow-wrap:anywhere]">{m.replyTo}</dd>
+          </>
+        )}
         {m.cc.length > 0 && (
           <>
             <dt className="font-medium text-glaze-muted">{t("mailbox.compose.ccLabel")}</dt>
             <dd className="m-0 text-glaze-ink [overflow-wrap:anywhere]">
               {m.cc.map((a) => (a.name ? `${a.name} <${a.address}>` : a.address)).join(", ")}
+            </dd>
+          </>
+        )}
+        {m.direction === "outbound" && m.bcc.length > 0 && (
+          <>
+            <dt className="font-medium text-glaze-muted">{t("mailbox.compose.bccLabel")}</dt>
+            <dd className="m-0 text-glaze-ink [overflow-wrap:anywhere]">
+              {m.bcc.map((a) => a.address).join(", ")}
             </dd>
           </>
         )}
@@ -666,12 +707,19 @@ function AiReplyCard({
   const toast = useToast();
   const inputId = useId();
   const aiDraft = useAiDraft();
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   const [instruction, setInstruction] = useState("");
   const [tone, setTone] = useState<AiTone>("professional");
 
   async function generate(customPrompt?: string) {
     const instr = (customPrompt ?? instruction).trim();
-    if (!instr) return;
+    if (!instr || aiDraft.isPending) return;
     try {
       const res = await aiDraft.mutateAsync({
         messageId: m.id,
@@ -679,8 +727,9 @@ function AiReplyCard({
         tone,
         saveAsDraft: true,
       });
-      setInstruction("");
       toast({ title: t("mailbox.aiReply.generatedToast"), status: "normal" });
+      if (!active.current) return;
+      if (!customPrompt) setInstruction("");
       if (res.draft) {
         onOpenCompose({ draft: res.draft });
       } else {
@@ -717,6 +766,7 @@ function AiReplyCard({
             <button
               key={tn}
               type="button"
+              disabled={aiDraft.isPending}
               aria-pressed={tone === tn}
               onClick={() => setTone(tn)}
               className={cn(
@@ -732,6 +782,7 @@ function AiReplyCard({
         </div>
       </div>
 
+      <p className="m-0 text-xs text-glaze-muted">{t("mailbox.aiReply.draftHint")}</p>
       <form
         className="flex flex-col items-stretch gap-2 min-[480px]:flex-row min-[480px]:items-center"
         onSubmit={(e) => {
@@ -745,6 +796,8 @@ function AiReplyCard({
         <Input
           id={inputId}
           name="instruction"
+          disabled={aiDraft.isPending}
+          maxLength={1000}
           surface="white"
           value={instruction}
           placeholder={t("mailbox.aiReply.placeholder")}
@@ -792,6 +845,21 @@ function AiReplyCard({
   );
 }
 
+function ReadError({ message, retry }: { message: string; retry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-2 rounded-inner bg-glaze-danger-bg p-3 text-sm text-glaze-danger-fg [overflow-wrap:anywhere]"
+    >
+      <span>{message}</span>
+      <Button variant="secondary" size="sm" onClick={retry}>
+        {t("common.retry")}
+      </Button>
+    </div>
+  );
+}
+
 function MailBodySection({
   messageId,
   hasRaw,
@@ -809,6 +877,7 @@ function MailBodySection({
   const query = useMessageBody(messageId, remoteImages, hasRaw);
   const data = query.data;
   const hasHtml = Boolean(data?.html);
+  const canSwitch = hasHtml && Boolean(data?.text.trim());
   const decisionSource = data?.remoteImagesDecision?.source;
   const blockedLabel =
     decisionSource === "ai"
@@ -831,9 +900,9 @@ function MailBodySection({
 
   return (
     <Section
-      title={t("mailbox.body.sectionTitle")}
+      title={!hasRaw && fallbackText ? t("mailbox.body.preview") : t("mailbox.body.sectionTitle")}
       trailing={
-        hasHtml ? (
+        canSwitch ? (
           <SegmentedControl
             size="sm"
             aria-label={t("mailbox.body.sectionTitle")}
@@ -849,16 +918,62 @@ function MailBodySection({
     >
       {!hasRaw ? (
         <div className="rounded-inner bg-glaze-soft p-4 text-[13.5px] leading-6 whitespace-pre-wrap text-glaze-ink [overflow-wrap:anywhere]">
-          {fallbackText || t("messages.detail.noRaw")}
+          {fallbackText && <p className="m-0 mb-2">{fallbackText}</p>}
+          <span className="text-xs text-glaze-muted">{t("messages.detail.noRaw")}</span>
         </div>
       ) : query.isPending ? (
-        <p className="m-0 rounded-inner bg-glaze-soft p-4 text-[13px] text-glaze-subtle">
+        <p
+          role="status"
+          className="m-0 rounded-inner bg-glaze-soft p-4 text-[13px] text-glaze-subtle"
+        >
           {t("mailbox.body.loading")}
         </p>
       ) : query.isError ? (
-        <p className="m-0 text-[13px] text-glaze-danger-fg">{query.error.message}</p>
+        <ReadError message={query.error.message} retry={() => void query.refetch()} />
       ) : (
         <div className="flex flex-col gap-2.5">
+          {data && data.attachments.length > 0 && (
+            <details
+              className="glaze-disclosure rounded-inner bg-glaze-soft"
+              open={data.attachments.length <= 2}
+            >
+              <summary className="px-3 py-2 text-xs font-semibold text-glaze-label">
+                <Paperclip size={14} aria-hidden="true" />
+                {t("mailbox.body.attachmentsTitle", { count: data.attachments.length })}
+                <span className="ms-auto font-normal tabular-nums">
+                  {attachmentSize(data.attachments.reduce((size, file) => size + file.size, 0))}
+                </span>
+              </summary>
+              <div className="flex flex-col gap-1 px-2 pb-2">
+                {data.attachments.map((att) => (
+                  <a
+                    key={att.id}
+                    href={mailboxApi.attachmentUrl(messageId, att.id)}
+                    download={att.filename}
+                    title={att.filename}
+                    aria-label={t("mailbox.body.downloadFile", {
+                      name: att.filename,
+                      size: attachmentSize(att.size),
+                    })}
+                    className="flex min-h-10 items-center gap-2 rounded-item bg-glaze-popup px-3 py-2 text-[13px] font-medium text-glaze-ink no-underline hover:bg-glaze-active-bg focus-visible:ring-2 focus-visible:ring-glaze-accent"
+                  >
+                    <bdi className="min-w-0 flex-1 [overflow-wrap:anywhere]">{att.filename}</bdi>
+                    {data.attachments.length > 1 && (
+                      <span className="shrink-0 text-xs text-glaze-muted">
+                        {attachmentSize(att.size)}
+                      </span>
+                    )}
+                    <DownloadSimple
+                      size={16}
+                      weight="bold"
+                      className="shrink-0 text-glaze-active-icon"
+                      aria-hidden="true"
+                    />
+                  </a>
+                ))}
+              </div>
+            </details>
+          )}
           {mode === "html" &&
             hasHtml &&
             data?.hasRemoteImages &&
@@ -907,36 +1022,15 @@ function MailBodySection({
           {mode === "html" && hasHtml ? (
             <div
               ref={htmlContainerRef}
-              className="max-h-[460px] overflow-auto rounded-inner border border-glaze-line/60 bg-glaze-popup p-4 text-[13.5px] leading-6 text-glaze-ink [&_a]:text-glaze-active-icon [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-glaze-line [&_blockquote]:pl-3 [&_img]:max-w-full [overflow-wrap:anywhere] [&_pre]:overflow-x-auto"
+              className="mail-html min-w-0 overflow-x-auto rounded-inner border border-glaze-line/60 bg-glaze-popup p-4 text-[15px] leading-7 text-glaze-ink [&_a]:text-glaze-active-icon [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-glaze-line [&_blockquote]:pl-3 [&_img]:max-w-full [overflow-wrap:anywhere] [&_pre]:overflow-x-auto"
             />
           ) : (
-            <pre className="m-0 max-h-[460px] overflow-auto rounded-inner bg-glaze-soft p-4 font-sans text-[13.5px] leading-6 whitespace-pre-wrap text-glaze-ink [overflow-wrap:anywhere]">
+            <pre
+              dir="auto"
+              className="m-0 min-w-0 rounded-inner bg-glaze-soft p-4 font-sans text-[15px] leading-7 whitespace-pre-wrap text-glaze-ink [overflow-wrap:anywhere]"
+            >
               {data?.text || fallbackText || t("mailbox.body.empty")}
             </pre>
-          )}
-
-          {data && data.attachments.length > 0 && (
-            <div className="flex flex-col gap-1.5 pt-1">
-              <span className="text-[11.5px] font-semibold text-glaze-subtle">
-                {t("mailbox.body.attachmentsTitle", { count: data.attachments.length })}
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {data.attachments.map((att) => (
-                  <a
-                    key={att.id}
-                    href={mailboxApi.attachmentUrl(messageId, att.id)}
-                    download={att.filename}
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-glaze-pill px-3 py-1.5 text-[12px] font-semibold text-glaze-ink no-underline transition-colors hover:bg-glaze-active-bg hover:text-glaze-active-fg"
-                  >
-                    <Paperclip size={13} weight="bold" aria-hidden="true" />
-                    <span className="min-w-0 max-w-[200px] truncate">{att.filename}</span>
-                    <span className="font-glaze-mono text-[11px] text-glaze-muted">
-                      ({Math.max(1, Math.round(att.size / 1024))} KB)
-                    </span>
-                  </a>
-                ))}
-              </div>
-            </div>
           )}
         </div>
       )}
@@ -958,6 +1052,8 @@ function ThreadSection({
   const query = useThread(threadId);
   const items = query.data?.items ?? [];
 
+  if (query.isError && !items.length)
+    return <ReadError message={query.error.message} retry={() => void query.refetch()} />;
   if (items.length <= 1) return null;
 
   return (
@@ -978,7 +1074,7 @@ function ThreadSection({
                     : "cursor-pointer border-glaze-line/60 bg-glaze-soft hover:bg-glaze-pill",
                 )}
               >
-                <div className="flex items-center justify-between gap-2 text-[12px]">
+                <div className="flex w-full min-w-0 items-center justify-between gap-2 text-[12px]">
                   <span className="truncate font-semibold text-glaze-ink">
                     {item.direction === "outbound"
                       ? `${t("mailbox.sentBadge")} → ${item.toAddress}`

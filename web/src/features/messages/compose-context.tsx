@@ -29,7 +29,8 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
   const [seed, setSeed] = useState<ComposeSeed | null>(null);
 
   const openCompose = useCallback((nextSeed: ComposeSeed = {}) => {
-    setSeed(nextSeed);
+    // A late AI draft must never replace a message already being edited.
+    setSeed((current) => current ?? nextSeed);
   }, []);
 
   const value = useMemo(() => ({ openCompose }), [openCompose]);

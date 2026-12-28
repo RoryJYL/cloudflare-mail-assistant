@@ -39,12 +39,13 @@ export function DraftsSection({
     const keyword = q.trim().toLowerCase();
     if (!keyword) return allItems;
     return allItems.filter((d) => {
-      const recipients = [...d.to, ...d.cc]
+      const recipients = [...d.to, ...d.cc, ...d.bcc]
         .map((a) => `${a.name ?? ""} ${a.address}`.toLowerCase())
         .join(" ");
       return (
         d.subject.toLowerCase().includes(keyword) ||
         d.textBody.toLowerCase().includes(keyword) ||
+        d.attachments.some((a) => a.filename.toLowerCase().includes(keyword)) ||
         recipients.includes(keyword)
       );
     });
@@ -55,6 +56,7 @@ export function DraftsSection({
     try {
       await del.mutateAsync(confirmDraft.id);
       setConfirmDraft(null);
+      if (filteredItems.length === 1) setQ("");
       toast({ title: t("outbox.draftDeletedToast"), status: "normal" });
     } catch (err) {
       toast({
@@ -177,12 +179,23 @@ export function DraftsSection({
                         {subject}
                       </button>
                       {d.attachments.length > 0 && (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-glaze-pill px-2 py-0.5 font-glaze-mono text-[11px] font-semibold text-glaze-label">
+                        <span
+                          title={d.attachments.map((a) => a.filename).join(", ")}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-glaze-pill px-2 py-0.5 font-glaze-mono text-[11px] font-semibold text-glaze-label"
+                        >
                           <Paperclip size={12} weight="bold" aria-hidden="true" />
                           {d.attachments.length}
                         </span>
                       )}
                     </div>
+                    {d.attachments.length > 0 && q.trim() && (
+                      <p className="m-0 mt-1 text-xs text-glaze-muted [overflow-wrap:anywhere]">
+                        {d.attachments
+                          .filter((a) => a.filename.toLowerCase().includes(q.trim().toLowerCase()))
+                          .map((a) => a.filename)
+                          .join(", ")}
+                      </p>
+                    )}
                     {d.textBody && (
                       <p className="m-0 mt-0.5 line-clamp-1 text-[12.5px] font-normal text-glaze-muted">
                         {d.textBody}
@@ -206,6 +219,7 @@ export function DraftsSection({
                   >
                     <div className="inline-flex items-center gap-1.5">
                       <Button
+                        aria-label={`${t("mailbox.compose.resumeDraft")} · ${subject}`}
                         type="button"
                         variant="secondary"
                         size="sm"
@@ -238,7 +252,14 @@ export function DraftsSection({
           if (!open && !del.isPending) setConfirmDraft(null);
         }}
         title={t("outbox.deleteDraftConfirmTitle")}
-        description={t("outbox.deleteDraftConfirmDesc")}
+        description={
+          <>
+            <strong className="mb-2 line-clamp-3 [overflow-wrap:anywhere]">
+              {confirmDraft?.subject || t("common.noSubject")}
+            </strong>
+            {t("outbox.deleteDraftConfirmDesc")}
+          </>
+        }
         footer={
           <div className="flex justify-end gap-2.5">
             <Button

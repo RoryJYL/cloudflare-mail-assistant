@@ -25,7 +25,12 @@ export function Dialog({
   children,
   initialFocus,
   maxWidth = "480px",
-}: OverlayProps & { initialFocus?: RefObject<HTMLElement | null>; maxWidth?: string }) {
+  scrollBody = false,
+}: OverlayProps & {
+  initialFocus?: RefObject<HTMLElement | null>;
+  maxWidth?: string;
+  scrollBody?: boolean;
+}) {
   const { t } = useTranslation();
   return (
     <Modal.Dialog open={open} onOpenChange={onOpenChange}>
@@ -33,7 +38,7 @@ export function Dialog({
         initialFocus={initialFocus}
         showCloseButton={false}
         style={{ maxWidth }}
-        className="max-sm:p-4"
+        className={scrollBody ? "compose-panel max-sm:p-4" : "max-sm:p-4"}
       >
         <Modal.DialogHeader>
           <Modal.DialogTitle>{title}</Modal.DialogTitle>
@@ -78,13 +83,21 @@ export function AlertDialog({
     </Alert.AlertDialog>
   );
 }
-export function Drawer({ open, onOpenChange, title, description, footer, children }: OverlayProps) {
+export function Drawer({
+  open,
+  onOpenChange,
+  title,
+  description,
+  footer,
+  children,
+  bodyKey,
+}: OverlayProps & { bodyKey?: string }) {
   const { t } = useTranslation();
   return (
     <Panel.Drawer open={open} onOpenChange={onOpenChange} swipeDirection="right">
       <Panel.DrawerContent
         showCloseButton={false}
-        className="w-[calc(100vw-24px)] sm:w-[min(calc(100vw-24px),max(50vw,640px))]"
+        className="mail-reader w-[calc(100vw-24px)] sm:w-[min(calc(100vw-24px),max(50vw,640px))]"
       >
         <Panel.DrawerHeader className="min-w-0 [overflow-wrap:anywhere] max-sm:ps-4">
           <Panel.DrawerTitle className="max-h-[18dvh] overflow-y-auto">{title}</Panel.DrawerTitle>
@@ -97,10 +110,12 @@ export function Drawer({ open, onOpenChange, title, description, footer, childre
         <Panel.DrawerClose className={closeStyle} aria-label={t("common.close")}>
           <X size={16} weight="bold" />
         </Panel.DrawerClose>
-        <Panel.DrawerBody className="min-h-0 overscroll-contain max-sm:px-4">
+        <Panel.DrawerBody key={bodyKey} className="min-h-0 overscroll-contain max-sm:px-4">
           {children}
         </Panel.DrawerBody>
-        {footer && <Panel.DrawerFooter className="max-sm:px-4">{footer}</Panel.DrawerFooter>}
+        {footer && (
+          <Panel.DrawerFooter className="shrink-0 py-3 max-sm:px-4">{footer}</Panel.DrawerFooter>
+        )}
       </Panel.DrawerContent>
     </Panel.Drawer>
   );

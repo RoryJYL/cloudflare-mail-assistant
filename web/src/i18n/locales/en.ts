@@ -512,6 +512,9 @@ export const en: TranslationDict = {
       showRemote: "Load images",
       hideRemote: "Hide images",
       attachmentsTitle: "Attachments ({{count}})",
+      preview: "Message preview",
+      replyTo: "Reply to",
+      downloadFile: "Download {{name}} ({{size}})",
     },
     thread: {
       sectionTitle: "Conversation ({{count}})",
@@ -535,6 +538,8 @@ export const en: TranslationDict = {
       failedToast: "Couldn't change it: {{message}}",
     },
     aiReply: {
+      draftHint:
+        "Quick replies and custom instructions create a saved draft. Review it before sending.",
       sectionTitle: "AI Smart Reply",
       placeholder: "Ask them to confirm a time",
       quickAck: "Acknowledge receipt",
@@ -553,13 +558,34 @@ export const en: TranslationDict = {
       failedToast: "AI draft failed: {{message}}",
     },
     compose: {
+      editDraft: "Edit draft",
+      bccLabel: "Bcc",
+      showBcc: "Add Bcc",
+      hideBcc: "Hide Bcc",
+      invalidBcc: "Check the Bcc addresses.",
+      replyHint:
+        "The sender {{address}} requested replies at a different address. Check the To field.",
+      subjectLimit: "Shorten the subject to 300 characters or fewer.",
+      htmlHint:
+        "This draft includes HTML. Saving or sending edited body text replaces the HTML version with plain text.",
+      fileCount: "Choose up to 20 attachments per message.",
+      fileEmpty: "The selection includes an empty file. Choose non-empty files.",
+      fileSize: "Choose files totaling 10 MB or less, including existing attachments.",
+      fileHint: "Up to 20 files, 10 MB total",
+      uploadProgress: "Uploading {{current}}/{{count}} · {{name}}",
+      failedFiles: "Failed to upload {{names}}",
+      skipFiles: "Skip failed files",
+      attached: "Added {{count}} file(s) · {{size}} total",
+      removeFile: "Remove attachment {{name}}",
+      polishHint:
+        "Your draft is saved before polishing. Review the result before saving or sending.",
       hideCc: "Hide Cc",
       missingRecipient: "Enter a recipient before sending.",
       updateDraft: "Save changes",
       savedDraft: "Saved",
 
       invalidCc: "Check each Cc address. Separate addresses with commas or semicolons.",
-      tooMany: "Enter up to 50 addresses each in To and Cc.",
+      tooMany: "Enter up to 50 addresses per recipient field.",
       discardDescription:
         "Unsaved changes to recipients, subject, message and attachments will be lost.",
       discardTitle: "Discard unsaved changes?",
@@ -599,7 +625,7 @@ export const en: TranslationDict = {
       polishBtn: "AI Polish",
       polishingBtn: "Polishing…",
       undoPolish: "Undo polish",
-      polishedToast: "Draft polished by AI",
+      polishedToast: "Polished. Changes are not saved yet.",
       polishFailedToast: "AI polish failed: {{message}}",
       draftsEmpty: "No saved drafts",
       resumeDraft: "Edit",
@@ -640,7 +666,7 @@ export const en: TranslationDict = {
     draftHint: "Choose “Save Draft” while composing to resume your message here.",
     noMatchingDrafts: "No drafts match your search",
 
-    draftSearchPlaceholder: "Search draft recipient, subject, or body…",
+    draftSearchPlaceholder: "Search recipients, subject, text or filenames…",
     draftSearchAria: "Search drafts",
     deleteDraftConfirmTitle: "Delete draft?",
     deleteDraftConfirmDesc: "This draft and its staged attachments cannot be recovered.",
