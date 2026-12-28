@@ -1,196 +1,217 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/brand/mail-assistant-app-icon-dark.png">
-    <img alt="Cloudflare Mail Logo" src="./assets/brand/mail-assistant-app-icon-light.png" width="120">
+    <img alt="Cloudflare Mail" src="./assets/brand/mail-assistant-app-icon-light.png" width="96">
   </picture>
 
   <h1>Cloudflare Mail</h1>
 
   <p>
-    <strong>基于 Cloudflare 的私有 AI 原生邮箱平台 · Self-Hosted AI-Native Email Platform on Cloudflare</strong>
+    <strong>自托管域名邮箱，AI 帮你整理来信和待办。</strong><br>
+    Self-hosted email for your domain. AI turns unread mail into a to-do list.
   </p>
 
   <p>
-    <a href="#中文"><strong>中文</strong></a> · <a href="#english"><strong>English</strong></a>
+    <a href="#中文">中文</a> · <a href="#english">English</a> ·
+    <a href="https://cloudflare-mail.starriv.net/">体验示例邮箱</a> ·
+    <a href="https://cloudflare-mail.starriv.net/en/">Try the demo</a>
   </p>
 
   <p>
     <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/starriv/cloudflare-mail-assistant"><img alt="Deploy to Cloudflare" src="https://deploy.workers.cloudflare.com/button"></a>
-    &nbsp;&nbsp;
+    &nbsp;
     <a href="./DEPLOY_WITH_AI.md"><img alt="Deploy with AI" src="./public/screenshots/deploy-with-ai.svg"></a>
   </p>
 </div>
 
----
-
 ## 中文
 
-只需一个托管在 Cloudflare 的域名，即可零服务器、零运维地拥有一套**完全属于你自己的 AI 原生邮箱平台**：全部构建在 **Cloudflare Workers** 原生生态之上，将无限域名别名双向收发、双层 AI 智能处理与摘要提炼、AI 辅助写信与润色、多语言邮箱工作台、Telegram 推送以及签名开放 API 融为一体。
+用 `hello@` 接洽合作，用 `billing@` 收账单，再给每个注册的服务分配一个地址。**多个地址共用一个收件箱，重点邮件会转到你常用的邮箱。** Cloudflare Mail 运行在你自己的 Cloudflare 账号里。你可以在网页里查看附件、管理草稿，用自己的域名回复。
 
-### 为什么打造基于 Cloudflare 的 AI 原生邮箱？
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./public/screenshots/dashboard-inbox-dark-zh.png">
+  <img src="./public/screenshots/dashboard-inbox-zh.png" alt="全部收件中，封面确认、续费账单、登录验证码和快递通知各自标出了关键信息" width="100%">
+</picture>
 
-拥有个人域名后，你可以借助 **Cloudflare Email Routing** 与 **Email Service** 自由派生无数收信别名（如 `hi@`、`support@`、各平台专用别名或 `catch-all` 泛解析），并直接以域名身份对外发信。但传统的邮件转发往往“能收难管、收发割裂”，海量通知、账单与营销垃圾很快就会淹没你的主收件箱。
+### 今天先处理哪封？
 
-**Cloudflare Mail** 将你的域名直接升级为一套**完整的私人 AI 原生邮箱平台**——收信端由双层 AI 自动提炼与三通道分流，写信端内置 AI 辅助回复与多语气润色，并配备清爽的独立收发工作台：
+摄影集下午 3 点前要定封面，网站月底才到期，纸张色卡明天送到。打开 **AI 速览**，前两件事已经列进待办，快递进度留在「了解一下」。点开待办就能回到原信，核对附件和截止时间。
 
-- **即时直达**：验证码、待办账单、个人重要来信 → AI 秒提炼关键信息并发出精炼摘要卡片（附 `.eml` 原文），标题直接展示验证码，可同步推送到 **Telegram**。
-- **AI 速览**会把最近的未读邮件分成「需要跟进」「了解一下」「可略过」，并列出待办。收到新邮件时自动更新，也可以手动刷新。验证码可以即时转发，但不会生成待办。
-- **自动分拣**会把需要本人处理的邮件放入重点，常规通知和订阅留在普通收件。可疑邮件可在隔离区查看。
-- **原生收发与 AI 写信**：独立的「收件箱 / 发件箱 / 草稿箱」工作台，支持域名原生发信与回复、会话串联、防追踪净化正文阅读，以及 **AI 一键起草回复与多语气改写润色**。
-- **转发保障**在解析或分类失败时转发原件。速览在收信完成后独立运行。
+速览默认汇总最近 24 小时内最多 50 封未读邮件。新邮件到达后自动更新，也可以手动刷新。登录验证码可以立即转发，不会变成待办。
 
-### 界面预览
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./public/screenshots/dashboard-glance-dark-zh.png">
+  <img src="./public/screenshots/dashboard-glance-zh.png" alt="AI 速览把未读邮件分为需要跟进、了解一下和可略过，右侧列出两项待办和来源邮件" width="100%">
+</picture>
 
-|                     总览与每日趋势统计                      |                   收件箱、净化正文与 AI 辅助回复                    |
-| :---------------------------------------------------------: | :-----------------------------------------------------------------: |
-| ![总览看板](./public/screenshots/dashboard-overview-zh.png) | ![收件箱与详情抽屉](./public/screenshots/dashboard-messages-zh.png) |
-|                   **发件箱与草稿箱管理**                    |                    **全局写信与 AI 多语气润色**                     |
-|   ![发件箱](./public/screenshots/dashboard-outbox-zh.png)   |  ![撰写与 AI 润色](./public/screenshots/dashboard-compose-zh.png)   |
-|            **AI 处理策略、自定义 Prompt 与试跑**            |                **多语言偏好、Telegram 与客户端接入**                |
-|   ![AI 处理](./public/screenshots/dashboard-rules-zh.png)   |     ![系统设置](./public/screenshots/dashboard-settings-zh.png)     |
+### 看完样片，直接回复
 
-### 核心体验
+告诉 AI「选 B 版，确认明早打样」，它会结合来信起草回复，存进草稿箱。你可以改短、调整语气或翻译成英文，核对收件人和正文后再发送。
 
-- **关键信息秒提炼**：自动提取验证码、金额、截止日期与快递单号，支持通过 `Workers AI` 自动解析 **PDF / Office / CSV** 账单与发票附件，重要或疑难邮件自动双模型复核。
-- **双向收发与 AI 写作助理**：基于 Cloudflare 原生发信绑定直发邮件、管理草稿与附件，支持来信一键生成得体回复，以及精简篇幅、正式商务、中英互译等 AI 润色。
-- **清爽多语言邮箱工作台**：内置 **简体中文 / 繁體中文 / English** 与日夜双主题，支持智能视图筛选、会话聚合、远程图片默认拦截的净化 HTML 阅读与 `.eml` 原文下载。
-- **多端触达与签名开放 API**：支持邮件 + **Telegram** 双端推送（锁屏预览优化、验证码防窥遮罩）；内置 `MAIL-SIG-V1`（ECDSA P-256 设备公钥绑定 + `/api/v1` 增量同步），可安全接入自研桌面或移动客户端（详见 [docs/request-signing.md](./docs/request-signing.md)）。
-- **在线调优与历史试跑**：网页直接改黑白名单、分类策略与提示词，保存前可用历史邮件一键「试跑」对比效果，也可在邮件详情中一键纠正 AI 分类反哺规则。
-- **数据私有 & 零成本起步**：全程留在你自己的 Cloudflare 账号内（D1 仅存元数据与摘要，原文与附件归档于私有 R2），个人日常使用通常在免费额度内。
+| 查看原信与附件 | 修改回复并发送 |
+| --- | --- |
+| ![邮件详情中的封面样片附件和 AI 起草回复选项](./public/screenshots/dashboard-messages-zh.png) | ![回复编辑器中的 B 版确认邮件和 AI 润色选项](./public/screenshots/dashboard-compose-zh.png) |
 
-### 架构
+### 哪些邮件值得提醒你？
 
-充分利用 **Cloudflare Workers** 原生生态，无需任何外部后端，单个 Worker 即可串联完成双向收发、AI 处理、归档存储、多语言工作台与签名客户端同步：
+- **重点邮件**默认以摘要卡片送到已验证的邮箱，原信作为 `.eml` 附件，过大时会分开发送。也可以只转发原信。
+- **普通收件**保留订单、订阅和日常通知。需要查账或追踪包裹时，可以按金额、单号等关键信息筛选。可疑邮件可在「已拦截」里复查。
+- **Telegram 提醒**按需开启。非紧急通知可以静音，验证码和高优先级来信仍会提醒。验证码默认遮挡，点按后查看。
+
+如果某个客户的来信总要优先处理，可以为发件人单独设规则。也可以按域名或主题分流，保存前用历史邮件试跑。
+
+<details>
+<summary>查看更多界面截图 · 总览、发件箱、规则与投递设置</summary>
+
+工作台支持简体中文、繁體中文和 English，可切换浅色与深色主题。截图中的邮件与联系人均为虚构。
+
+| 从总览查看收信趋势 | 在发件箱查找往来记录 |
+| --- | --- |
+| ![总览中的每日收信趋势和分类占比](./public/screenshots/dashboard-overview-zh.png) | ![发件箱中的已发送邮件与草稿箱入口](./public/screenshots/dashboard-outbox-zh.png) |
+| **按发件人、域名或主题分流** | **选择常用邮箱收到的内容** |
+| ![按优先级排列的发件人和主题规则](./public/screenshots/dashboard-rules-zh.png) | ![邮件投递格式与发件人显示名称](./public/screenshots/dashboard-settings-zh.png) |
+
+</details>
+
+### 开始使用
+
+准备一个由 Cloudflare 管理 DNS 的域名，启用 **Email Routing**，并验证用于接收重点邮件的常用邮箱。
+
+**来信默认保留 30 天。** 可在工作台调整保留期，自动清理会跳过标星邮件和已发送邮件。
+
+**需要对外回信？** Workers Free 只能向当前账号已验证的目标地址发信。给其他地址发信或回复，需要 Workers Paid，并为发件域名启用 Email Sending。详见 [Cloudflare 发信限制](https://developers.cloudflare.com/email-service/platform/limits/)。
+
+1. **部署邮箱。** [部署到 Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/starriv/cloudflare-mail-assistant) 或使用 [AI 部署指南](./DEPLOY_WITH_AI.md)。将 `DESTINATION_ADDRESS` 设为已验证的邮箱，`SENDER_ADDRESS` 设为域名发件地址，例如 `hello@example.com`。
+2. **接入来信。** 在 Email Routing 的路由规则中，把一个地址设为「发送到 Worker」，选择 `cloudflare-mail`。先从外部邮箱发一封测试邮件，确认正常后再按需开启 catch-all。
+3. **打开网页邮箱。** 用 Cloudflare Access 保护 `/dashboard` 及其子路径，指定允许登录的账号。配置 `ACCESS_TEAM_DOMAIN` 和 `ACCESS_AUD` 后访问 `/dashboard/`。缺少任一项时，工作台返回 `503`，收信仍可运行。
+
+<details>
+<summary>用命令行部署或配置 Telegram</summary>
+
+在仓库根目录使用 Node.js 24，登录 Cloudflare 后创建存储资源。
+
+```bash
+npm ci
+npx wrangler login
+npx wrangler d1 create mail-assistant
+npx wrangler r2 bucket create mail-assistant-raw
+cp -n wrangler.jsonc wrangler.local.jsonc
+```
+
+在 `wrangler.local.jsonc` 中填入 D1 返回的 `database_id` 和上面的邮箱、Access 配置，运行 `npm run deploy:local`。此命令使用本地配置，**会迁移远程 D1 并发布 Worker**。
+
+如需 Telegram 推送，运行 `npx wrangler secret put TELEGRAM_BOT_TOKEN -c wrangler.local.jsonc`。先给机器人发一条消息，在「系统设置 → Telegram」查找会话 ID。填入 `TELEGRAM_CHAT_ID` 和工作台地址 `DASHBOARD_URL`，重新部署后开启推送并试发通知。客户端无法显示富消息时，可将 `TELEGRAM_FORMAT` 改为 `classic` 后重新部署。
+
+</details>
+
+<details>
+<summary>数据存放、保留期限与客户端接入</summary>
+
+- Worker 调用 Workers AI 处理邮件。D1 保存邮件索引、摘要、待办、草稿和规则，R2 保存原始邮件与附件。启用转发或 Telegram 推送后，相应内容也会送到指定邮箱或会话。
+- `RETENTION_DAYS` 指定初始保留期。请勿给整个 R2 桶设置统一过期规则，以免误删标星邮件和已发送邮件的原文。
+- 解析或分类失败时，Worker 会尝试转发原信。AI 速览在收信后单独生成，生成失败不影响投递。
+- 自建客户端可通过 [签名 API](./docs/request-signing.md) 增量同步邮件、读取速览或发信。设备令牌可分别授权和撤销。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./public/screenshots/architecture-zh-dark.svg">
-  <img alt="Cloudflare Mail 现代卡片架构图" src="./public/screenshots/architecture-zh.svg" width="100%">
+  <img alt="域名收发、Workers AI、D1、R2 与客户端的关系" src="./public/screenshots/architecture-zh.svg" width="100%">
 </picture>
 
-### 快速部署
-
-前提：域名已接入 Cloudflare 并开启 **Email Routing**，目标收件邮箱已完成验证。
-
-#### 方式一：一键部署（推荐）
-
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/starriv/cloudflare-mail-assistant)
-
-1. 点击上方按钮，Cloudflare 会自动将仓库克隆到你的 GitHub，并在你账号下**自动创建并绑定 D1 数据库（自动完成建表迁移）、R2 存储桶、Workers AI、发信绑定与每日过期清理任务**；在引导页中将 `DESTINATION_ADDRESS`（目标收件邮箱）与 `SENDER_ADDRESS`（域名发件地址）改为你自己的地址即可一键发布。
-2. 部署完成后，在 Cloudflare 控制台 **电子邮件 → 电子邮件路由 → 路由规则** 中将收件地址动作设为「发送到 Worker（`cloudflare-mail`）」。
-
-#### 方式二：让 AI 助手帮你部署（Deploy with AI）
-
-[![Deploy with AI](./public/screenshots/deploy-with-ai.svg)](./DEPLOY_WITH_AI.md)
-
-如果你使用 **Claude Code / Cursor / Codex / Antigravity / OpenClaw** 等 AI 编程助手，直接复制下面这句话发给它，即可根据 [DEPLOY_WITH_AI.md](./DEPLOY_WITH_AI.md) 交互式引导你完成资源创建、配置隔离与上线核验：
-
-```text
-请阅读 https://raw.githubusercontent.com/starriv/cloudflare-mail-assistant/main/DEPLOY_WITH_AI.md ，按照里面的 Agent 部署手册逐步引导我配置并把 Cloudflare Mail 部署到我的 Cloudflare 账号。
-```
-
-#### 方式三：命令行手动部署
-
-```bash
-# 1. 安装依赖
-npm install
-
-# 2. 创建 D1 数据库（把输出的 database_id 填入 wrangler.jsonc）
-npx wrangler d1 create mail-assistant
-
-# 3. 创建 R2 原文归档桶（过期原文由每日清理任务按 RETENTION_DAYS 删除，标星与已发送邮件永久保留，不要再加整桶生命周期规则）
-npx wrangler r2 bucket create mail-assistant-raw
-
-# 4. 在 wrangler.jsonc 中填好 DESTINATION_ADDRESS 与 SENDER_ADDRESS 后部署（自动执行 D1 远程迁移并构建看板）
-npm run deploy
-```
-
-如需开启 Web 看板（Cloudflare Access 鉴权）或 Telegram 机器人推送，按 `wrangler.jsonc` 中的注释补充环境变量或执行 `npx wrangler secret put TELEGRAM_BOT_TOKEN` 即可。
-
-Telegram 默认使用 `TELEGRAM_FORMAT=rich`。点开发件域名和收件邮箱一行可查看邮件详情。若常用客户端无法显示富消息，在实际部署配置的 `vars` 中将 `TELEGRAM_FORMAT` 设为 `classic` 并重新部署，所有设备将收到带可展开引用的普通消息。两种格式都保留验证码遮罩和复制按钮。发件域名未通过 DMARC 验证时，风险提示置顶并隐藏复制按钮。接口明确拒绝富消息格式时会自动回退，客户端显示异常无法触发回退。
+</details>
 
 ---
 
 ## English
 
-Turn any domain on Cloudflare into your own **private, zero-server AI-Native Email Platform**—unifying unlimited domain aliases, bidirectional mail routing & sending, dual-stage AI triage and key-info extraction, AI-assisted replies & writing polish, a multilingual Web mailbox, Telegram push, and a device-signed client API, all running natively on **Cloudflare Workers**.
+Use `hello@` for clients, `billing@` for invoices, and a different address for each service you join. **All your addresses share one inbox. Priority mail goes straight to your everyday email account.** Cloudflare Mail runs in your own Cloudflare account. Open the web app to read attachments, manage drafts, and reply from your domain.
 
-### Why an AI-Native Email Platform on Cloudflare?
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./public/screenshots/dashboard-inbox-dark-en.png">
+  <img src="./public/screenshots/dashboard-inbox-en.png" alt="All Inbox showing a cover decision, a renewal amount, a sign-in code, and a tracking number" width="100%">
+</picture>
 
-With **Cloudflare Email Routing** and **Email Service**, you can create unlimited custom addresses on your own domain (`hi@`, `support@`, per-service aliases, or catch-all `*@your-domain.com`) and send mail directly from your domain. Raw forwarding alone, however, leaves outbound sending disconnected and quickly floods your primary mailbox with routine alerts, promotions, and spam.
+### What needs a reply today?
 
-**Cloudflare Mail** upgrades your domain into a **complete personal AI-native email platform**—automatically distilling and triaging inbound mail, assisting outbound replies and drafts with AI, and giving you a clean dedicated Inbox & Outbox workspace:
+Maya needs a cover choice by 3 pm. Your hosting plan expires at the end of the month. Paper samples arrive tomorrow. **AI Glance** turns the first two messages into tasks and puts the shipment under “Good to know.” Open a task to check the original email, its attachments, and the deadline.
 
-- **Instant Delivery**: OTPs, bills, action items, and personal emails → AI extracts key details and delivers a clean summary card immediately (with `.eml` attached) plus optional **Telegram** push.
-- **AI Glance** groups recent unread mail by what needs follow-up, what to know and what to skip. It updates when new mail arrives or on demand. One-time codes can be forwarded immediately and never create tasks.
-- **Automatic triage** moves actionable messages to Focus, leaves routine mail in the inbox and isolates suspicious mail for review.
-- **Native Send & AI Writing**: Dedicated **Inbox / Outbox / Drafts** workspace with native domain sending, threaded conversations, tracker-free sanitized HTML reading, and **one-click AI smart replies & tone polish**.
-- **Fallback delivery** forwards the original message if parsing or classification fails. AI Glance runs independently after delivery.
+By default, AI Glance covers up to 50 unread messages from the last 24 hours. It updates when new mail arrives, and you can refresh it yourself. Sign-in codes can reach you immediately without adding a task.
 
-### Product Preview
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./public/screenshots/dashboard-glance-dark-en.png">
+  <img src="./public/screenshots/dashboard-glance-en.png" alt="AI Glance showing two priority messages and a to-do list with links back to each email" width="100%">
+</picture>
 
-|                    Overview & Daily Volume Trends                     |                Inbox, Sanitized Body & AI Smart Reply                 |
-| :-------------------------------------------------------------------: | :-------------------------------------------------------------------: |
-| ![Overview Dashboard](./public/screenshots/dashboard-overview-en.png) | ![Inbox & AI Drawer](./public/screenshots/dashboard-messages-en.png)  |
-|                    **Outbox & Drafts Management**                     |                **Global Compose & AI Writing Polish**                 |
-|        ![Outbox](./public/screenshots/dashboard-outbox-en.png)        | ![Compose & AI Polish](./public/screenshots/dashboard-compose-en.png) |
-|                **AI Triage, Custom Prompt & Dry-Run**                 |           **Multilingual, Telegram Push & Client Pairing**            |
-|       ![AI Triage](./public/screenshots/dashboard-rules-en.png)       | ![Settings & Pairing](./public/screenshots/dashboard-settings-en.png) |
+### From proof to reply
 
-### Highlights
+Tell the assistant, “Let’s go with B. Ask Maya to send it to the printer tomorrow morning.” It uses the original email to write a reply and saves it to Drafts. Shorten it, change the tone, or translate it into Chinese. You review the recipients and the message before you send.
 
-- **Key Info at a Glance**: Extracts OTPs, amounts, deadlines, and tracking numbers—including automatic **PDF / Office / CSV** invoice & statement attachment parsing via Workers AI `toMarkdown`, with two-stage AI review for ambiguous or high-stakes mail.
-- **Bidirectional Mail & AI Writing**: Send, reply, and manage drafts & attachments directly from your domain, with one-click AI reply drafting and tone rewriting (concise, formal, English/Chinese translation).
-- **Clean Multilingual Mailbox**: Built-in **English / 简体中文 / 繁體中文** and light/dark themes with smart views, conversation threads, sanitized HTML body rendering (remote tracking images blocked by default), and raw `.eml` downloads.
-- **Multi-Channel & Signed Client API**: Email + **Telegram** delivery (lock-screen friendly alerts & spoiler-masked OTPs), plus `MAIL-SIG-V1` (ECDSA P-256 device-bound request signing + `/api/v1` delta sync) for native desktop or mobile clients (see [docs/request-signing.md](./docs/request-signing.md)).
-- **Live Triage Studio & Dry-Run**: Tweak sender rules, categories, and AI prompts in the browser, dry-run against historical mail before saving, or correct AI classifications inline to refine future routing.
-- **Private & Free-Tier Friendly**: Everything stays inside your own Cloudflare account (D1 stores metadata & summaries; raw `.eml` and attachments live in private R2), typically within Cloudflare's free tier.
+| Read the email and check the proof | Edit and send the reply |
+| --- | --- |
+| ![Attached cover proof and AI reply options](./public/screenshots/dashboard-messages-en.png) | ![Reply confirming cover B with AI rewrite controls](./public/screenshots/dashboard-compose-en.png) |
 
-### Architecture
+### Decide what gets your attention
 
-Built entirely on the **Cloudflare Workers** ecosystem with zero external backends—a single Worker orchestrates bidirectional mail, dual-AI triage & writing, private storage, the Web mailbox SPA, and signed client sync:
+- **Focus** sends a summary to your verified inbox with the original attached as an `.eml` file. Large originals arrive separately. You can also choose to forward just the original.
+- **Inbox** keeps receipts, newsletters, and routine updates available for later. Filter for messages with amounts or tracking numbers. Review suspicious messages under **Blocked**.
+- **Telegram** alerts are optional. Silence routine alerts while keeping notifications for codes and high-priority mail. Tap a masked code to reveal it.
+
+Keep a client’s emails in Focus with a sender rule, or sort by domain or subject. Test changes on past messages before saving.
+
+<details>
+<summary>More screenshots · Overview, Outbox, rules, and delivery settings</summary>
+
+The web app supports English, Simplified Chinese, and Traditional Chinese in light and dark themes. All messages and contacts shown here are fictional.
+
+| Explore mail volume and categories | Find sent mail and drafts |
+| --- | --- |
+| ![Daily volume and category breakdown](./public/screenshots/dashboard-overview-en.png) | ![Sent messages and the Drafts tab](./public/screenshots/dashboard-outbox-en.png) |
+| **Sort by sender, domain, or subject** | **Choose what gets forwarded** |
+| ![Sender and subject rules in priority order](./public/screenshots/dashboard-rules-en.png) | ![Delivery formats and sender display name](./public/screenshots/dashboard-settings-en.png) |
+
+</details>
+
+### Get started
+
+Use a domain with DNS on Cloudflare. Enable **Email Routing** and verify the email address where you want to receive priority mail.
+
+**Incoming mail is kept for 30 days by default.** You can change the retention period in the dashboard. Automatic cleanup skips starred and sent messages.
+
+**Sending mail outside your account?** Workers Free only sends to verified destination addresses in your account. To send or reply to anyone else, you need Workers Paid and Email Sending enabled for your domain. See [Cloudflare’s sending limits](https://developers.cloudflare.com/email-service/platform/limits/).
+
+1. **Deploy the mailbox.** [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/starriv/cloudflare-mail-assistant) or follow the [AI deployment guide](./DEPLOY_WITH_AI.md). Set `DESTINATION_ADDRESS` to your verified inbox and `SENDER_ADDRESS` to an address on your domain, such as `hello@example.com`.
+2. **Route incoming mail.** In Email Routing, set one address to **Send to a Worker** and select `cloudflare-mail`. Send a test message from another account before enabling a catch-all rule.
+3. **Open the web app.** Protect `/dashboard` and its subpaths with Cloudflare Access and allow the accounts that should have access. Set `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD`, then visit `/dashboard/`. If either value is missing, the dashboard returns `503` while incoming mail continues to work.
+
+<details>
+<summary>Deploy from the command line or set up Telegram</summary>
+
+From the repository root, use Node.js 24 to install dependencies, sign in, and create storage.
+
+```bash
+npm ci
+npx wrangler login
+npx wrangler d1 create mail-assistant
+npx wrangler r2 bucket create mail-assistant-raw
+cp -n wrangler.jsonc wrangler.local.jsonc
+```
+
+Enter the D1 `database_id`, email addresses, and Access settings in `wrangler.local.jsonc`. Run `npm run deploy:local`. This uses your local configuration to **migrate the remote D1 database and publish the Worker**.
+
+For Telegram, run `npx wrangler secret put TELEGRAM_BOT_TOKEN -c wrangler.local.jsonc`. Message your bot, then use **Settings → Telegram → Find Chat ID**. Set `TELEGRAM_CHAT_ID` and `DASHBOARD_URL`, redeploy, enable alerts, and send a test alert. If your client cannot display rich messages, set `TELEGRAM_FORMAT` to `classic` and redeploy.
+
+</details>
+
+<details>
+<summary>Storage, retention, and client access</summary>
+
+- The Worker processes mail with Workers AI. D1 stores the message index, summaries, tasks, drafts, and rules. R2 stores original messages and attachments. Forwarding and Telegram alerts share the selected content with the configured destination.
+- Set the initial retention period with `RETENTION_DAYS`. Avoid bucket-wide R2 expiration rules, which could delete the originals of starred and sent messages.
+- If parsing or classification fails, the Worker tries to forward the original message. AI Glance runs separately after delivery, so a failed refresh does not interrupt delivery.
+- Use the [signed API](./docs/request-signing.md) to sync changes, read AI Glance, or send mail from your own app. You can scope and revoke each device token independently.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./public/screenshots/architecture-en-dark.svg">
-  <img alt="Cloudflare Mail Architecture" src="./public/screenshots/architecture-en.svg" width="100%">
+  <img alt="How domain email, Workers AI, D1, R2, and clients connect" src="./public/screenshots/architecture-en.svg" width="100%">
 </picture>
 
-### Quick Start
-
-Prerequisite: Your domain is on Cloudflare with **Email Routing** enabled and your destination inbox verified.
-
-#### Option 1: One-Click Deploy (Recommended)
-
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/starriv/cloudflare-mail-assistant)
-
-1. Click the button above—Cloudflare clones this repository to your GitHub and **automatically provisions & binds your D1 database (running SQL migrations automatically), R2 bucket, Workers AI, outbound email binding, and daily cleanup job**. Simply fill in your `DESTINATION_ADDRESS` and `SENDER_ADDRESS` on the setup screen and deploy.
-2. Once deployed, go to Cloudflare **Email → Email Routing → Routing rules** and point your address or catch-all rule to the `cloudflare-mail` Worker.
-
-#### Option 2: Deploy with AI
-
-[![Deploy with AI](./public/screenshots/deploy-with-ai.svg)](./DEPLOY_WITH_AI.md)
-
-Using **Claude Code, Cursor, Codex, Antigravity, or OpenClaw**? Copy and send this prompt to your AI agent—it will read [DEPLOY_WITH_AI.md](./DEPLOY_WITH_AI.md), ask only for your email parameters, and handle D1/R2 provisioning, migrations, and deployment end-to-end:
-
-```text
-Read https://raw.githubusercontent.com/starriv/cloudflare-mail-assistant/main/DEPLOY_WITH_AI.md and follow the Agent Deployment Playbook inside to interview me for required inputs and deploy Cloudflare Mail to my Cloudflare account step by step.
-```
-
-#### Option 3: Manual CLI Deploy
-
-```bash
-# 1. Install dependencies
-npm install
-
-# 2. Create D1 database (paste database_id into wrangler.jsonc)
-npx wrangler d1 create mail-assistant
-
-# 3. Create R2 archive bucket (the daily job deletes expired .eml files per RETENTION_DAYS and keeps starred/sent mail; do not add a bucket-wide lifecycle rule)
-npx wrangler r2 bucket create mail-assistant-raw
-
-# 4. Set DESTINATION_ADDRESS and SENDER_ADDRESS in wrangler.jsonc, then deploy (runs D1 migrations & builds dashboard automatically)
-npm run deploy
-```
-
-Optional Web Dashboard (Cloudflare Access) and Telegram notification settings (`npx wrangler secret put TELEGRAM_BOT_TOKEN`) are documented inline in `wrangler.jsonc`.
-
-Telegram defaults to `TELEGRAM_FORMAT=rich`. Expand the sender domain and recipient row for details. If a client cannot display rich messages, set `TELEGRAM_FORMAT` to `classic` in the deployed configuration's `vars` and redeploy. All devices will receive standard messages with expandable quotes. Both formats mask verification codes and offer a copy button. If DMARC does not pass, the warning appears first and copy buttons are omitted. Automatic fallback handles explicit API format rejections only. The bot cannot detect client rendering issues.
+</details>
