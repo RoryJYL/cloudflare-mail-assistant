@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 26" shape-rendering="crispEdges">
+  <title>letter</title>
+  <path fill="#112d61" d="M2 3h26v2h2v18h-2v2H2v-2H0V5h2z"/>
+  <path fill="#3684ff" d="M2 5h26v18H2z"/>
+  <path fill="#1055da" d="M2 20h26v3H2z"/>
+  <path fill="#85caff" d="M2 20h3v-2h3v-2h3v-2h8v2h3v2h3v2h3v1H2z"/>
+  <path fill="#112d61" d="M2 7h26v3h-3v2h-3v2h-3v2h-8v-2H8v-2H5v-2H2z"/>
+  <path fill="#fff" d="M2 5h26v3h-3v2h-3v2h-3v2h-8v-2H8v-2H5V8H2z"/>
+</svg>

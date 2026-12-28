@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 36" shape-rendering="crispEdges">
+  <title>Sparkles</title>
+  <path fill="#ffb725" d="M12 1h4v7h2v2h6v4h-6v2h-2v7h-4v-7h-2v-2H4v-4h6V8h2zm18 18h2v5h2v1h4v3h-4v1h-2v5h-2v-5h-2v-1h-4v-3h4v-1h2z"/>
+  <path fill="#fff494" d="M13 4h2v7h6v2h-6v7h-2v-7H7v-2h6zm17 21h2v3h-2z"/>
+</svg>

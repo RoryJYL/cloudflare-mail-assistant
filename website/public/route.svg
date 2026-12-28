@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" shape-rendering="crispEdges">
+  <title>Envelope</title>
+  <path fill="#452f40" d="M3 8h30v2h2v20h-2v2H3v-2H1V10h2z"/>
+  <path fill="#ffb235" d="M3 10h30v20H3z"/>
+  <path fill="#ffe297" d="M3 27h3v-2h3v-2h3v-2h3v-2h6v2h3v2h3v2h3v2h3v2H3z"/>
+  <path fill="#ef8b35" d="M3 29h30v1H3zm0-17h30v4h-3v2h-3v2h-3v2h-3v2h-6v-2h-3v-2H9v-2H6v-2H3z"/>
+  <path fill="#fff9d8" d="M3 10h30v3h-3v2h-3v2h-3v2h-3v2h-6v-2h-3v-2H9v-2H6v-2H3z"/>
+  <path fill="#ab3138" d="M13 17h4v1h2v-1h4v2h1v4h-2v2h-2v2h-4v-2h-2v-2h-2v-4h1z"/>
+  <path fill="#ff5345" d="M14 18h2v1h4v-1h2v1h1v3h-2v2h-2v1h-2v-1h-2v-2h-2v-3h1z"/>
+  <path fill="#fff" d="M14 19h2v2h-2zM3 10h30v1H3z"/>
+</svg>

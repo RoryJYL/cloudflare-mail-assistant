@@ -6,19 +6,60 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      target:
+        description: Deployment target
+        type: choice
+        default: worker
+        options: [worker, website, both]
 
 permissions:
   contents: read
+
+# Each push has its own path range. Keep queued pushes, even when the next one targets a different app.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  queue: max
 
 jobs:
   check:
     name: Check & Test
     runs-on: ubuntu-latest
-    concurrency:
-      group: check-${{ github.workflow }}-${{ github.ref }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    outputs:
+      website: ${{ steps.targets.outputs.website }}
+      worker: ${{ steps.targets.outputs.worker }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '1' }}
+
+      - name: Select deployment targets
+        id: targets
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          BEFORE: ${{ github.event.before }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            case "$TARGET" in
+              both) printf 'website=true\nworker=true\n' >> "$GITHUB_OUTPUT" ;;
+              worker|website) echo "$TARGET=true" >> "$GITHUB_OUTPUT" ;;
+              *) exit 1 ;;
+            esac
+            exit 0
+          fi
+
+          # Include every commit in the push and both sides of file moves.
+          if [[ "$BEFORE" == 0000000000000000000000000000000000000000 ]]; then
+            BEFORE=$(git hash-object -t tree /dev/null)
+          fi
+          files=$(git diff --name-only --no-renames "$BEFORE" "$GITHUB_SHA")
+          if grep -Eq '^(website/|package-lock\.json$|\.node-version$)' <<< "$files"; then
+            echo "website=true" >> "$GITHUB_OUTPUT"
+          fi
+          if grep -Eq '^(src/|web/|public/|prompts/|migrations/|wrangler\.ci\.jsonc$|package-lock\.json$|\.node-version$)' <<< "$files"; then
+            echo "worker=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-node@v7
         with:
@@ -40,14 +81,14 @@ jobs:
       - name: Build dashboard
         run: npm run build:web
 
+      - name: Build website
+        run: npm run build:site
+
   deploy:
     name: Deploy Worker
     needs: check
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: needs.check.outputs.worker == 'true'
     runs-on: ubuntu-latest
-    concurrency:
-      group: cloudflare-worker-deploy
-      cancel-in-progress: false
     steps:
       - name: Prepare Cloudflare credentials
         id: cf
@@ -112,3 +153,28 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run deploy:ci
+
+  deploy-website:
+    name: Deploy website to Cloudflare Pages
+    needs: check
+    if: needs.check.outputs.website == 'true' && github.repository == 'starriv/cloudflare-mail-assistant'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build:site
+
+      - name: Publish website only
+        working-directory: ${{ runner.temp }}
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" pages deploy "$GITHUB_WORKSPACE/website/dist" \
+            --project-name=cloudflare-mail-assistant --branch=main --commit-hash="$GITHUB_SHA"

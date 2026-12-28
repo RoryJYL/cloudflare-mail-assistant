@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" shape-rendering="crispEdges">
+  <title>API</title>
+  <path fill="#182f52" d="M3 3h22v2h2v18h-2v2H3v-2H1V5h2z"/>
+  <path fill="#ff855c" d="M3 5h22v4H3z"/>
+  <path fill="#ffb38a" d="M3 5h20v1H3z"/>
+  <path fill="#fff" d="M5 6h2v2H5zm4 0h2v2H9z"/>
+  <path fill="#314f7b" d="M3 11h22v12H3z"/>
+  <path fill="#fff" d="M8 13h3v2H9v1H7v2h2v1h2v2H8v-1H6v-2H5v-2h1v-2h2zm9 0h3v1h2v2h1v2h-1v2h-2v1h-3v-2h2v-1h2v-2h-2v-1h-2z"/>
+  <path fill="#ffae82" d="M15 12h2v3h-1v3h-1v3h-1v1h-2v-3h1v-3h1v-3h1z"/>
+</svg>

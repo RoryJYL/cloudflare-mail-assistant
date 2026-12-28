@@ -13,15 +13,18 @@
     "deploy:local": "wrangler d1 migrations apply DB -c wrangler.local.jsonc --remote && wrangler deploy -c wrangler.local.jsonc",
     "deploy:ci": "wrangler deploy -c wrangler.ci.jsonc",
     "cf-typegen": "wrangler types",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web && tsc --noEmit -p website",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build:web",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build:web && npm run build:site",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
-    "send:sample": "node scripts/send-sample.mjs"
+    "send:sample": "node scripts/send-sample.mjs",
+    "dev:site": "vite --config website/vite.config.ts",
+    "build:site": "vite build --config website/vite.config.ts",
+    "preview:site": "vite preview --config website/vite.config.ts"
   },
   "cloudflare": {
     "bindings": {

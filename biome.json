@@ -10,6 +10,7 @@
       "!.dev.vars",
       "!scripts/rollback-routing.local.sh",
       "!public/dashboard",
+      "!website/dist",
       "!assets/brand",
       "!web/src/components/ui",
       "!web/src/components/cards",

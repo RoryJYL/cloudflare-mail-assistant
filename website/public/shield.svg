@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" shape-rendering="crispEdges">
+  <title>shield</title>
+  <path fill="#3b2879" d="M12 1h4v2h4v1h5v12h-2v4h-2v2h-2v2h-3v2h-4v-2H9v-2H7v-2H5v-4H3V4h5V3h4z"/>
+  <path fill="#b9a4ff" d="M12 3h4v2h4v1h3v10h-2v3h-2v2h-3v2h-4v-2H9v-2H7v-3H5V6h3V5h4z"/>
+  <path fill="#9062ff" d="M12 6h4v1h3v1h2v7h-2v3h-2v2h-2v2h-2v-2h-2v-2H9v-3H7V8h2V7h3z"/>
+  <path fill="#7041d9" d="M14 6h2v1h3v1h2v7h-2v3h-2v2h-2v2h-1z"/>
+  <path fill="white" d="M9 12h2v2h2v-2h2v-2h2V8h2v4h-2v2h-2v2h-2v1h-2v-2H9z"/>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" shape-rendering="crispEdges">
+  <title>Signpost</title>
+  <path fill="#492e35" d="M15 2h6v31h-6z"/>
+  <path fill="#b56733" d="M16 3h3v29h-3z"/>
+  <path fill="#ffcc6b" d="M16 3h1v29h-1z"/>
+  <path fill="#103e45" d="M5 5h24v2h2v2h2v2h2v2h-2v2h-2v2H5z"/>
+  <path fill="#24af78" d="M7 7h22v2h2v2h2v2h-2v2H7z"/>
+  <path fill="#81edac" d="M7 7h22v2H7z"/>
+  <path fill="#f6ffe1" d="M12 10h12v2H12z"/>
+  <path fill="#123665" d="M7 17h23v12H7v-2H5v-2H3v-2H1v-2h2v-2h2v-2z"/>
+  <path fill="#287af6" d="M7 19h21v8H7v-2H5v-2H3v-2h2v-2z"/>
+  <path fill="#7cd7ff" d="M7 19h21v2H7z"/>
+  <path fill="#fff" d="M10 22h12v2H10z"/>
+  <path fill="#136e4a" d="M8 32h3v-2h2v2h9v-2h2v2h4v2H8z"/>
+  <path fill="#7ac743" d="M10 31h2v2h-2zm13-1h3v2h-3z"/>
+</svg>
