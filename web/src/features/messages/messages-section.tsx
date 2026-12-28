@@ -47,6 +47,8 @@ export function MessagesSection({
   const filterStart = useRef<HTMLDivElement>(null);
   const onlySearch =
     Boolean(filters.q) &&
+    !filters.range &&
+    !filters.outcome &&
     !filters.category &&
     !filters.hasAttachments &&
     !filters.hasKeyInfo &&
@@ -136,6 +138,8 @@ export function MessagesSection({
                     onClick={() => {
                       onChange({
                         q: "",
+                        range: "",
+                        outcome: "",
                         category: "",
                         hasKeyInfo: "",
                         hasAttachments: false,

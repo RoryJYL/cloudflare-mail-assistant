@@ -32,7 +32,9 @@ export function GlancePage() {
   const { openCompose } = useCompose();
 
   const [selectedMessageId, setSelectedMessageId] = useState("");
-  const [mobileTab, setMobileTab] = useState<MobileTab>("report");
+  const [mobileTab, setMobileTab] = useState<MobileTab>(() =>
+    new URLSearchParams(window.location.search).get("panel") === "todos" ? "todos" : "report",
+  );
   const [selectedHours, setSelectedHours] = useState<number | null>(null);
   const [lowExpanded, setLowExpanded] = useState(false);
 
@@ -124,9 +126,7 @@ export function GlancePage() {
       onOpenMessage={setSelectedMessageId}
     />
   );
-  const todoPanel = todos.length > 0 && (
-    <GlanceTodoPanel todos={todos} onOpenMessage={setSelectedMessageId} />
-  );
+  const todoPanel = <GlanceTodoPanel todos={todos} onOpenMessage={setSelectedMessageId} />;
   const idle = !state.report && !isRunning && state.status === "idle";
 
   return (
@@ -182,9 +182,9 @@ export function GlancePage() {
             type="button"
             variant="ghost"
             size="icon"
-            aria-label={t("settings.nav.ai")}
-            title={t("settings.nav.ai")}
-            onClick={() => navigate(`${PAGE_PATH.settings}?section=ai`)}
+            aria-label={t("glance.settings")}
+            title={t("glance.settings")}
+            onClick={() => navigate(`${PAGE_PATH.settings}?section=ai#h-ai-glance-settings`)}
             className="h-8 w-8"
           >
             <GearSix size={16} weight="duotone" aria-hidden="true" />
@@ -192,6 +192,15 @@ export function GlancePage() {
         </div>
       </div>
 
+      {state.status === "ready" && state.sourceCount > 0 && (
+        <p className="m-0 text-[13px] text-glaze-muted">
+          {t("glance.coverage", {
+            range: formatGlanceRange(state.windowHours, t),
+            count: state.sourceCount,
+            limit: state.windowMaxMessages,
+          })}
+        </p>
+      )}
       {(state.report || state.status === "ready") &&
         effectiveHours !== state.windowHours &&
         !isRunning && (
@@ -213,7 +222,7 @@ export function GlancePage() {
         <GlanceSummaryBanner report={state.report} onJumpSection={jumpSection} />
       )}
 
-      {reportList && todoPanel ? (
+      {reportList ? (
         <>
           <div className="lg:hidden">
             <SegmentedControl
@@ -225,50 +234,52 @@ export function GlancePage() {
             />
           </div>
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(320px,1fr)]">
-            <div className={cn(mobileTab !== "report" && "max-lg:hidden")}>{reportList}</div>
-            <div className={cn("lg:sticky lg:top-4", mobileTab !== "todos" && "max-lg:hidden")}>
+            <div className={cn("min-w-0", mobileTab !== "report" && "max-lg:hidden")}>
+              {reportList}
+            </div>
+            <div
+              className={cn("min-w-0 lg:sticky lg:top-4", mobileTab !== "todos" && "max-lg:hidden")}
+            >
               {todoPanel}
             </div>
           </div>
         </>
       ) : (
-        reportList ||
-        todoPanel ||
-        (!loadError &&
-          (isRunning ? (
-            <Tile size="f" tone="white" className="items-center gap-2.5 py-16 text-center">
-              <Sparkle
-                size={24}
-                weight="bold"
-                className="motion-safe:animate-pulse text-glaze-muted"
-                aria-hidden="true"
-              />
-              <p aria-live="polite" className="m-0 text-[14px] text-glaze-subtle">
-                {t("glance.runningTitle")}
-              </p>
-            </Tile>
-          ) : idle ? (
-            <Tile size="f" tone="white" className="items-center gap-3 py-16 text-center">
-              <p className="m-0 text-[14.5px] font-semibold text-glaze-ink">
-                {t("glance.idleTitle")}
-              </p>
-            </Tile>
-          ) : (
-            state.status === "ready" &&
-            state.sourceCount === 0 && (
-              <Tile size="f" tone="white" className="items-center gap-2.5 py-16 text-center">
-                <CheckCircle
-                  size={28}
-                  weight="duotone"
-                  className="text-glaze-ok-fg"
-                  aria-hidden="true"
-                />
-                <p className="m-0 text-[14.5px] font-semibold text-glaze-ink">
-                  {t("glance.allClearTitle", { range: formatGlanceRange(state.windowHours, t) })}
+        <>
+          {!loadError &&
+            (idle || isRunning || (state.status === "ready" && state.sourceCount === 0)) && (
+              <Tile size="f" tone="white" className="items-center gap-2.5 py-8 text-center">
+                {idle || isRunning ? (
+                  <Sparkle
+                    size={24}
+                    weight="duotone"
+                    className={cn(
+                      "text-glaze-active-icon",
+                      isRunning && "motion-safe:animate-pulse",
+                    )}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <CheckCircle
+                    size={28}
+                    weight="duotone"
+                    className="text-glaze-ok-fg"
+                    aria-hidden="true"
+                  />
+                )}
+                <p role="status" className="m-0 text-[14px] font-medium text-glaze-ink">
+                  {isRunning
+                    ? t("glance.runningTitle")
+                    : idle
+                      ? t("glance.idleTitle")
+                      : t("glance.allClearTitle", {
+                          range: formatGlanceRange(state.windowHours, t),
+                        })}
                 </p>
               </Tile>
-            )
-          )))
+            )}
+          {todos.length > 0 && <div className="w-full max-w-4xl self-center">{todoPanel}</div>}
+        </>
       )}
 
       <MessageDetail

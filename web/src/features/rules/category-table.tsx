@@ -24,10 +24,15 @@ export function CategoryTable({ categories, errors, tiered, onChange }: Category
   ];
 
   return (
-    <div className="flex flex-col">
+    <div className="@container flex flex-col">
+      {!tiered && (
+        <p className="m-0 mb-3 text-xs text-glaze-muted">
+          {t("rules.colReview")} · {t("rules.tieredOnlyHint")}
+        </p>
+      )}
       <div
         aria-hidden="true"
-        className="grid grid-cols-[116px_minmax(0,1fr)_156px_84px] gap-3 border-b border-glaze-divider pb-2.5 text-[11px] font-bold tracking-[0.04em] text-glaze-subtle uppercase max-md:hidden"
+        className="grid grid-cols-[116px_minmax(0,1fr)_156px_84px] gap-3 border-b border-glaze-divider pb-2.5 text-[11px] font-bold tracking-[0.04em] text-glaze-subtle uppercase @max-[700px]:hidden"
       >
         <span>{t("rules.colCategory")}</span>
         <span>{t("rules.colDefinition")}</span>
@@ -43,15 +48,18 @@ export function CategoryTable({ categories, errors, tiered, onChange }: Category
           return (
             <li
               key={c}
-              className="grid grid-cols-[116px_minmax(0,1fr)_156px_84px] items-start gap-3 py-3 max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-2.5"
+              className="grid grid-cols-[116px_minmax(0,1fr)_156px_84px] items-start gap-3 py-3 @max-[700px]:grid-cols-[minmax(0,1fr)_auto] @max-[700px]:gap-2.5"
             >
-              <div className="pt-1.5 max-md:order-1">
+              <div className="pt-1.5 @max-[700px]:order-1">
                 <HueTag hue={categoryHue(c)} size="sm">
                   {name}
                 </HueTag>
               </div>
 
-              <div className="flex flex-col gap-1 max-md:order-3 max-md:col-span-2">
+              <div className="flex flex-col gap-1 @max-[700px]:order-3 @max-[700px]:col-span-2">
+                <span className="text-xs font-medium text-glaze-muted @min-[700px]:hidden">
+                  {t("rules.colDefinition")}
+                </span>
                 <Textarea
                   aria-label={`${name}: ${t("rules.colDefinition")}`}
                   value={p.description}
@@ -59,17 +67,30 @@ export function CategoryTable({ categories, errors, tiered, onChange }: Category
                   rows={2}
                   surface="soft"
                   aria-invalid={err ? true : undefined}
+                  aria-describedby={err ? `category-error-${c}` : undefined}
                   onChange={(e) => onChange(c, { description: e.target.value })}
-                  className="min-h-14 py-2 text-[13px]"
+                  className="min-h-14 py-2 text-[13px] [field-sizing:content]"
                 />
+                {p.description.length >= 260 && (
+                  <span className="self-end text-xs tabular-nums text-glaze-muted">
+                    {p.description.length} / 300
+                  </span>
+                )}
                 {err && (
-                  <p role="alert" className="m-0 text-[12px] font-medium text-glaze-danger-fg">
+                  <p
+                    id={`category-error-${c}`}
+                    role="alert"
+                    className="m-0 text-[12px] font-medium text-glaze-danger-fg"
+                  >
                     {err}
                   </p>
                 )}
               </div>
 
-              <div className="max-md:order-4 max-md:col-span-2">
+              <div className="@max-[700px]:order-4 @max-[700px]:col-span-2 @max-[700px]:flex @max-[700px]:flex-col @max-[700px]:gap-1">
+                <span className="text-xs font-medium text-glaze-muted @min-[700px]:hidden">
+                  {t("rules.colAction")}
+                </span>
                 <Select
                   aria-label={`${name}: ${t("rules.colAction")}`}
                   value={p.action}
@@ -82,7 +103,10 @@ export function CategoryTable({ categories, errors, tiered, onChange }: Category
                 />
               </div>
 
-              <div className="flex justify-center pt-1.5 max-md:order-2 max-md:justify-self-end max-md:pt-0">
+              <div className="flex items-center gap-2 justify-center pt-1.5 @max-[700px]:order-2 @max-[700px]:justify-self-end @max-[700px]:pt-0">
+                <span className="text-xs font-medium text-glaze-label @min-[700px]:hidden">
+                  {t("rules.colReview")}
+                </span>
                 <Switch
                   size="sm"
                   hue="periwinkle"

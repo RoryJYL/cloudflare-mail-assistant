@@ -14,6 +14,7 @@ export interface MessageQuery {
   range: RangeKey;
   action?: (typeof ACTIONS)[number];
   category?: (typeof CATEGORIES)[number];
+  rawOnly?: boolean;
   escalated?: boolean;
   q?: string;
   cursor?: { receivedAt: string; id: string };
@@ -24,6 +25,7 @@ const MessageQuerySchema = z.object({
   range: RangeSchema,
   action: z.enum(ACTIONS).optional().catch(undefined),
   category: z.enum(CATEGORIES).optional().catch(undefined),
+  rawOnly: z.literal("1").optional().catch(undefined),
   escalated: z
     .enum(["1", "0"])
     .optional()
@@ -62,6 +64,7 @@ export function parseStatsQuery(params: URLSearchParams): StatsQuery {
 export function parseMessageQuery(params: URLSearchParams): MessageQuery {
   const q = MessageQuerySchema.parse(toObject(params));
   const out: MessageQuery = { range: q.range, limit: q.limit };
+  if (q.rawOnly) out.rawOnly = true;
   if (q.action) out.action = q.action;
   if (q.category) out.category = q.category;
   if (q.escalated !== undefined) out.escalated = q.escalated;

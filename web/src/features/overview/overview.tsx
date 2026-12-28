@@ -6,6 +6,7 @@ import { categoryHue, categoryLabel, pathHue, pathLabel } from "@/lib/labels";
 import { BreakdownList } from "./breakdown-list";
 import { DailyChart } from "./daily-chart";
 import { GlanceStatusCard } from "./glance-status-card";
+import { overviewMailUrl } from "./overview-mail";
 
 export function OverviewPanels({ stats }: { stats: StatsResponse }) {
   const { t } = useTranslation();
@@ -24,6 +25,7 @@ export function OverviewPanels({ stats }: { stats: StatsResponse }) {
           total={stats.total}
           items={stats.byCategory.map((c) => ({
             key: c.category ?? "none",
+            href: overviewMailUrl(stats.range, { category: c.category ?? "unclassified" }),
             label: categoryLabel(c.category),
             count: c.count,
             hue: c.category ? categoryHue(c.category) : "sky",

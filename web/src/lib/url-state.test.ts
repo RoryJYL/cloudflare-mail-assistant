@@ -52,6 +52,8 @@ describe("URL 状态", () => {
   it("解析与序列化收件箱视图参数并排除 sent 视图", () => {
     expect(parseMailboxState("?action=quarantine&unreadOnly=1")).toEqual({
       view: "quarantine",
+      range: "",
+      outcome: "",
       q: "",
       category: "",
       hasKeyInfo: "",
@@ -64,6 +66,11 @@ describe("URL 状态", () => {
       const state = { ...parseMailboxState(""), view };
       expect(parseMailboxState(serializeMailboxState(state)).view).toBe(view);
     }
+    const scoped = parseMailboxState("?view=all&range=1d&outcome=forward");
+    expect(hasActiveMailboxFilters(scoped)).toBe(true);
+    expect(serializeMailboxState(scoped)).toBe("?view=all&range=1d&outcome=forward");
+    expect(serializeMailboxState({ ...scoped, view: "inbox" })).toBe("?view=inbox&range=1d");
+    expect(hasActiveMailboxFilters(parseMailboxState("?range=no&outcome=bad"))).toBe(false);
     const filtered = parseMailboxState("?category=unclassified&hasAttachments=1");
     expect(hasActiveMailboxFilters(filtered)).toBe(true);
     expect(serializeMailboxState(filtered)).toBe("?category=unclassified&hasAttachments=1");

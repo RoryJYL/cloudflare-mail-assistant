@@ -2,6 +2,7 @@ import { Sparkle } from "@phosphor-icons/react";
 import type { StatsResponse } from "@server/dashboard/contract";
 import { useTranslation } from "react-i18next";
 import { Tile } from "@/components/ui/tile";
+import { formatGlanceRange } from "@/features/glance/format-range";
 import { resolveLocale } from "@/i18n";
 import { formatNumber, formatPercent, useDateFormat } from "@/lib/format";
 import { navigate, PAGE_PATH } from "@/lib/url-state";
@@ -11,17 +12,20 @@ export function GlanceStatusCard({ stats }: { stats: StatsResponse }) {
   const locale = resolveLocale(i18n.language);
   const fmt = useDateFormat();
   const { glanceSummary } = stats;
+  const destination = glanceSummary.openTodos
+    ? `${PAGE_PATH.glance}?panel=todos`
+    : PAGE_PATH.glance;
   const escShare = stats.total ? formatPercent(stats.escalated / stats.total, locale) : "0%";
 
   return (
     <Tile size="s" tone="white" className="flex flex-col justify-between gap-4">
       <div className="flex items-center justify-between gap-2 text-[14px] font-bold text-glaze-ink">
         <a
-          href={PAGE_PATH.glance}
+          href={destination}
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
-            navigate(PAGE_PATH.glance);
+            navigate(destination);
           }}
           className="text-inherit no-underline after:absolute after:inset-0 after:rounded-tile focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-glaze-accent"
         >
@@ -39,10 +43,15 @@ export function GlanceStatusCard({ stats }: { stats: StatsResponse }) {
         </span>
       </div>
 
-      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-inner bg-glaze-soft px-3.5 py-3 text-[12px]">
-        <dt className="text-glaze-muted">{t("overview.glanceCard.windowUnread")}</dt>
+      <dl className="m-0 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 rounded-inner bg-glaze-soft px-3.5 py-3 text-[12px]">
+        <dt className="text-glaze-muted">
+          {t("overview.glanceCard.windowUnread", {
+            range: formatGlanceRange(glanceSummary.windowHours, t),
+          })}
+        </dt>
         <dd className="m-0 truncate text-right font-glaze-mono font-semibold text-glaze-ink tabular-nums">
           {formatNumber(glanceSummary.unreadInWindow, locale)}
+          {glanceSummary.unreadInWindow >= glanceSummary.windowMaxMessages ? "+" : ""}
         </dd>
         <dt className="text-glaze-muted">{t("overview.glanceCard.lastGlance")}</dt>
         <dd className="m-0 truncate text-right font-medium text-glaze-ink">

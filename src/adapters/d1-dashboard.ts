@@ -88,6 +88,7 @@ export class D1DashboardRepository implements DashboardRepository {
   async list(query: MessageQuery, since: Date): Promise<MessagePage> {
     const where: string[] = ["direction = 'inbound'", "deleted_at IS NULL", "received_at >= ?"];
     const binds: unknown[] = [since.toISOString()];
+    if (query.rawOnly) where.push("raw_key IS NOT NULL");
     if (query.action) {
       where.push("action = ?");
       binds.push(query.action);

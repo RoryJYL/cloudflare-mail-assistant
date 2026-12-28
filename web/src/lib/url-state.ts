@@ -192,6 +192,8 @@ export function useViewState(): [
 
 export interface MailboxViewState {
   view: InboundMailboxView;
+  range: RangeKey | "";
+  outcome: Action | "";
   q: string;
   category: Category | "unclassified" | "";
   hasAttachments: boolean;
@@ -204,6 +206,7 @@ export type MailboxFilters = Omit<MailboxViewState, "id">;
 
 export function parseMailboxState(search: string): MailboxViewState {
   const p = new URLSearchParams(search);
+  const range = p.get("range");
   const rawView = oneOf(INBOUND_MAILBOX_VIEWS, p.get("view"));
   const legacyAction = oneOf(ACTIONS, p.get("action"));
   const mappedLegacy: InboundMailboxView | "" =
@@ -216,6 +219,8 @@ export function parseMailboxState(search: string): MailboxViewState {
           : "";
   return {
     view: rawView || mappedLegacy || "focus",
+    range: isRange(range) ? range : "",
+    outcome: rawView === "all" ? oneOf(ACTIONS, p.get("outcome")) : "",
     q: (p.get("q") ?? "").trim(),
     category: oneOf([...CATEGORIES, "unclassified"] as const, p.get("category")),
     hasAttachments: p.get("hasAttachments") === "1",
@@ -228,6 +233,8 @@ export function parseMailboxState(search: string): MailboxViewState {
 export function serializeMailboxState(s: MailboxViewState): string {
   const p = new URLSearchParams();
   if (s.view !== "focus") p.set("view", s.view);
+  if (s.range) p.set("range", s.range);
+  if (s.view === "all" && s.outcome) p.set("outcome", s.outcome);
   if (s.q) p.set("q", s.q);
   if (s.category) p.set("category", s.category);
   if (s.hasAttachments) p.set("hasAttachments", "1");
@@ -239,7 +246,9 @@ export function serializeMailboxState(s: MailboxViewState): string {
 }
 
 export function hasActiveMailboxFilters(f: MailboxFilters): boolean {
-  return Boolean(f.q || f.category || f.hasAttachments || f.hasKeyInfo || f.unreadOnly);
+  return Boolean(
+    f.range || f.outcome || f.q || f.category || f.hasAttachments || f.hasKeyInfo || f.unreadOnly,
+  );
 }
 
 export function useMailboxState(): [

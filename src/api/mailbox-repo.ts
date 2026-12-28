@@ -6,7 +6,7 @@ import {
   SYNC_SEQ_SQL,
   softDeleteMessages,
 } from "../adapters/d1-store";
-import { encodeCursor } from "../dashboard/query";
+import { encodeCursor, type RangeKey, rangeStart } from "../dashboard/query";
 import type {
   Action,
   Category,
@@ -36,6 +36,8 @@ export {
 
 export interface V1MessageQuery {
   view: MailboxView;
+  range?: RangeKey;
+  outcome?: Action;
   direction?: MessageDirection;
   category?: Category | "unclassified";
   hasAttachments?: boolean;
@@ -137,6 +139,14 @@ export class D1MailboxRepository implements MailboxRepository {
         break;
     }
 
+    if (query.range) {
+      where.push("received_at >= ?");
+      binds.push(rangeStart(query.range, now).toISOString());
+    }
+    if (query.outcome) {
+      where.push("action = ?");
+      binds.push(query.outcome);
+    }
     if (query.direction) {
       where.push("direction = ?");
       binds.push(query.direction);

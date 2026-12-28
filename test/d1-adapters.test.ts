@@ -119,6 +119,33 @@ describe("D1 adapters (real SQLite)", () => {
     expect(left.results.map((r) => r.id)).toEqual(["keep-recent"]);
   });
 
+  it("总览下钻按滚动时段和处理方式包含归档、稍后处理的收件", async () => {
+    const db = createSqliteD1();
+    const store = new D1MessageStore(db);
+    const mailbox = new D1MailboxRepository(db);
+    const now = new Date("2026-12-26T13:00:00Z");
+    const since = new Date(now.getTime() - 86400000);
+    for (const id of ["old", "boundary", "archived", "snoozed", "other"]) {
+      await store.save(
+        makeRecord(id, {
+          receivedAt: new Date(since.getTime() + (id === "old" ? -1 : 0)).toISOString(),
+          action: id === "other" ? "inbox" : "forward",
+        }),
+      );
+    }
+    await mailbox.patch("archived", { archived: true }, now);
+    await mailbox.patch("snoozed", { snoozedUntil: "2027-01-01T00:00:00Z" }, now);
+    const q = parseV1MessageQuery(
+      new URLSearchParams("view=all&direction=inbound&range=1d&outcome=forward"),
+    );
+    const list = await mailbox.list(q, now);
+    expect(list.items.map((m) => m.id).sort()).toEqual(["archived", "boundary", "snoozed"]);
+    expect(parseV1MessageQuery(new URLSearchParams("range=bogus&outcome=bogus"))).toEqual({
+      view: "focus",
+      limit: 50,
+    });
+  });
+
   it("附件、未分类和关键字在翻页前共同筛选", async () => {
     const db = createSqliteD1();
     const store = new D1MessageStore(db);
@@ -196,6 +223,20 @@ describe("D1 adapters (real SQLite)", () => {
     await store.purgeBefore(new Date("2100-01-01T00:00:00.000Z"));
     expect((await mailbox.sync(checkpoint)).resyncRequired).toBe(true);
     expect((await mailbox.sync(0)).resyncRequired).toBe(false);
+  });
+
+  it("历史试跑在分页前排除未保存原文的邮件", async () => {
+    const db = createSqliteD1();
+    const store = new D1MessageStore(db);
+    const repo = new D1DashboardRepository(db);
+    await store.save(makeRecord("a"));
+    await store.save(makeRecord("b", { rawKey: null }));
+    const page = await repo.list(
+      { range: "7d", rawOnly: true, limit: 1 },
+      new Date("2026-11-29T00:00:00.000Z"),
+    );
+    expect(page.items.map((r) => r.id)).toEqual(["a"]);
+    expect(page.nextCursor).toBeFalsy();
   });
 
   it("看板列表支持通配符转义搜索与游标翻页", async () => {

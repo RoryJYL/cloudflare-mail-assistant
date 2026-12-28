@@ -2,7 +2,7 @@ import { Flask } from "@phosphor-icons/react";
 import type { TestOutcome, TestRunResponse } from "@server/dashboard/contract";
 import type { Rules } from "@server/policy/schema";
 import { cn } from "cn";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMessages, useTestRun } from "@/api";
 import { Select } from "@/components/controls";
@@ -16,29 +16,32 @@ import { resolveLocale } from "@/i18n";
 import { formatPercent, useDateFormat } from "@/lib/format";
 import { ACTION_STATUS, actionLabel, categoryHue, pathLabel } from "@/lib/labels";
 
-const RECENT = { range: "30d", q: "", action: "", category: "", escalated: false } as const;
+const RECENT = {
+  range: "30d",
+  rawOnly: true,
+  q: "",
+  action: "",
+  category: "",
+  escalated: false,
+} as const;
 
 export interface TestRunDialogProps {
   open: boolean;
   onClose: () => void;
   rules: Rules;
-  invalid: boolean;
 }
 
-export function TestRunDialog({ open, onClose, rules, invalid }: TestRunDialogProps) {
+export function TestRunDialog({ open, onClose, rules }: TestRunDialogProps) {
   const { t } = useTranslation();
   const fmt = useDateFormat();
   const messages = useMessages(RECENT, open);
   const items = (messages.data?.pages.flatMap((p) => p.items) ?? [])
     .filter((m) => m.hasRaw)
     .slice(0, 50);
-  const [messageId, setMessageId] = useState("");
+  const [selected, setMessageId] = useState("");
   const run = useTestRun();
 
-  useEffect(() => {
-    if (!messageId && items[0]) setMessageId(items[0].id);
-  }, [items, messageId]);
-
+  const messageId = items.some((m) => m.id === selected) ? selected : (items[0]?.id ?? "");
   return (
     <Dialog
       open={open}
@@ -54,6 +57,16 @@ export function TestRunDialog({ open, onClose, rules, invalid }: TestRunDialogPr
           <p className="m-0 py-4 text-center text-[13px] text-glaze-subtle">
             {t("rules.testDialog.loadingMails")}
           </p>
+        ) : messages.isError ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 text-sm text-glaze-danger-fg"
+          >
+            {t("messages.loadFailed")}
+            <Button variant="secondary" size="sm" onClick={() => void messages.refetch()}>
+              {t("common.retry")}
+            </Button>
+          </div>
         ) : items.length === 0 ? (
           <p className="m-0 rounded-inner bg-glaze-soft px-4 py-4 text-[13px] text-glaze-muted">
             {t("rules.testDialog.noMails")}
@@ -73,25 +86,22 @@ export function TestRunDialog({ open, onClose, rules, invalid }: TestRunDialogPr
                 run.reset();
               }}
             />
+            <p className="m-0 text-xs text-glaze-muted [overflow-wrap:anywhere]">
+              {items.find((m) => m.id === messageId)?.fromAddress}
+            </p>
           </Field>
         )}
 
         <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="primary"
-            disabled={!messageId || run.isPending || invalid}
+            disabled={!messageId || run.isPending || messages.isError}
             onClick={() => run.mutate({ messageId, rules })}
           >
             <Flask aria-hidden="true" size={16} weight="bold" />
             {run.isPending ? t("rules.testDialog.runningBtn") : t("rules.testDialog.runBtn")}
           </Button>
-          {invalid ? (
-            <span className="text-[13px] font-medium text-glaze-danger-fg">
-              {t("rules.testDialog.fixErrorsFirst")}
-            </span>
-          ) : (
-            <InfoTip>{t("rules.testDialog.tip")}</InfoTip>
-          )}
+          <InfoTip>{t("rules.testDialog.tip")}</InfoTip>
         </div>
 
         <div aria-live="polite" className="flex flex-col gap-3">
@@ -103,7 +113,7 @@ export function TestRunDialog({ open, onClose, rules, invalid }: TestRunDialogPr
               {t("rules.testDialog.failed", { message: run.error.message })}
             </p>
           )}
-          {run.data && <Comparison result={run.data} />}
+          {run.data && run.variables?.messageId === messageId && <Comparison result={run.data} />}
         </div>
       </div>
     </Dialog>

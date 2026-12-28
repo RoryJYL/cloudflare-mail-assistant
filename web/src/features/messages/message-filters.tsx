@@ -1,4 +1,4 @@
-import { FunnelSimple } from "@phosphor-icons/react";
+import { FunnelSimple, X } from "@phosphor-icons/react";
 import {
   INBOUND_MAILBOX_VIEWS,
   type InboundMailboxView,
@@ -48,14 +48,30 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
   const filterId = useId();
   const viewCount = viewBadgeCount(filters.view, counts);
   const count = [
+    filters.range,
+    filters.outcome,
     filters.category,
     filters.hasKeyInfo,
     filters.hasAttachments,
     filters.unreadOnly,
   ].filter(Boolean).length;
-  const [showFilters, setShowFilters] = useState(count > 0);
+  const [showFilters, setShowFilters] = useState(count > 0 && !filters.range);
+  const scope = [
+    filters.range && {
+      field: "range",
+      label: t("messages.recent", { range: t(`common.range${filters.range}`) }),
+    },
+    filters.outcome && { field: "outcome", label: t(`domain.actions.${filters.outcome}`) },
+  ] as const;
   function clearFilters() {
-    onChange({ category: "", hasKeyInfo: "", hasAttachments: false, unreadOnly: false });
+    onChange({
+      range: "",
+      outcome: "",
+      category: "",
+      hasKeyInfo: "",
+      hasAttachments: false,
+      unreadOnly: false,
+    });
     document.getElementById(`${filterId}-search`)?.focus();
   }
 
@@ -141,7 +157,29 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
         })}
       </nav>
 
-      {/* Search & AI Filter Bar */}
+      {(filters.range || filters.outcome) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {scope.map(
+            (item) =>
+              item && (
+                <Button
+                  key={item.field}
+                  type="button"
+                  size="sm"
+                  variant="soft"
+                  aria-label={t("messages.removeScope", { label: item.label })}
+                  onClick={() => {
+                    onChange({ [item.field]: "" });
+                    document.getElementById(`${filterId}-search`)?.focus();
+                  }}
+                >
+                  {item.label}
+                  <X size={12} aria-hidden="true" />
+                </Button>
+              ),
+          )}
+        </div>
+      )}
       <search>
         <form
           method="get"
@@ -213,23 +251,27 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
               </Button>
             )}
           </div>
-          {!showFilters && count > 0 && (
-            <div className="flex w-full flex-wrap items-center gap-2 md:hidden">
-              <span className="flex-1 text-xs font-medium text-glaze-label">
-                {[
-                  filters.category && t(`domain.categories.${filters.category}`),
-                  filters.hasKeyInfo && t(`mailbox.keyInfoFilter.${filters.hasKeyInfo}`),
-                  filters.hasAttachments && t("mailbox.hasAttachments"),
-                  filters.unreadOnly && t("mailbox.unreadOnly"),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-              <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
-                {t("messages.clearFilters")}
-              </Button>
-            </div>
-          )}
+          {!showFilters &&
+            (filters.category ||
+              filters.hasKeyInfo ||
+              filters.hasAttachments ||
+              filters.unreadOnly) && (
+              <div className="flex w-full flex-wrap items-center gap-2 md:hidden">
+                <span className="flex-1 text-xs font-medium text-glaze-label">
+                  {[
+                    filters.category && t(`domain.categories.${filters.category}`),
+                    filters.hasKeyInfo && t(`mailbox.keyInfoFilter.${filters.hasKeyInfo}`),
+                    filters.hasAttachments && t("mailbox.hasAttachments"),
+                    filters.unreadOnly && t("mailbox.unreadOnly"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+                  {t("messages.clearFilters")}
+                </Button>
+              </div>
+            )}
         </form>
       </search>
     </div>

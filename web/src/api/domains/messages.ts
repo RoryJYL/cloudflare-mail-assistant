@@ -9,11 +9,13 @@ import {
 import type { Filters } from "@/lib/url-state";
 import { http } from "../core/http";
 
+type MessageFilters = Filters & { rawOnly?: boolean };
 export const messagesApi = {
-  list: (filters: Filters, cursor: string | null, signal?: AbortSignal) =>
+  list: (filters: MessageFilters, cursor: string | null, signal?: AbortSignal) =>
     http.get<MessagesResponse>("/messages", {
       params: {
         range: filters.range,
+        rawOnly: filters.rawOnly ? "1" : undefined,
         q: filters.q || undefined,
         action: filters.action || undefined,
         category: filters.category || undefined,
@@ -30,13 +32,13 @@ export const messagesApi = {
 export const messageKeys = {
   all: ["messages"] as const,
   lists: () => [...messageKeys.all, "list"] as const,
-  list: (filters: Filters) => [...messageKeys.lists(), filters] as const,
+  list: (filters: MessageFilters) => [...messageKeys.lists(), filters] as const,
   details: () => [...messageKeys.all, "detail"] as const,
   detail: (id: string) => [...messageKeys.details(), id] as const,
 };
 
 export const messageQueries = {
-  list: (filters: Filters) =>
+  list: (filters: MessageFilters) =>
     infiniteQueryOptions({
       queryKey: messageKeys.list(filters),
       queryFn: ({ pageParam, signal }) => messagesApi.list(filters, pageParam, signal),
@@ -51,7 +53,7 @@ export const messageQueries = {
     }),
 };
 
-export function useMessages(filters: Filters, enabled = true) {
+export function useMessages(filters: MessageFilters, enabled = true) {
   return useInfiniteQuery({
     ...messageQueries.list(filters),
     enabled,

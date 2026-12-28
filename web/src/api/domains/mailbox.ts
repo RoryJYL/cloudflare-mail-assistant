@@ -8,6 +8,7 @@ import type {
   V1MessageDetailDto,
   V1MessageSummaryDto,
 } from "@server/api/contract";
+import type { RangeKey } from "@server/dashboard/contract";
 import type {
   Action,
   Category,
@@ -35,6 +36,8 @@ import { statsKeys } from "./stats";
 
 export interface MailboxListParams {
   view: MailboxView;
+  range?: RangeKey | "";
+  outcome?: Action | "";
   direction?: MessageDirection;
   q?: string;
   category?: Category | "unclassified" | "";
@@ -148,6 +151,8 @@ export const mailboxApi = {
     http.get<MailboxMessagesResponse>("/mailbox/messages", {
       params: {
         view: filters.view,
+        range: filters.range || undefined,
+        outcome: filters.outcome || undefined,
         direction: filters.direction || undefined,
         q: filters.q || undefined,
         category: filters.category || undefined,

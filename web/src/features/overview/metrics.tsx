@@ -63,7 +63,7 @@ export function KpiStripCard({
         })}
       </div>
       {hint && (
-        <p className="m-0 flex items-start gap-1 text-xs text-glaze-muted">
+        <p className="m-0 mt-3 flex items-start gap-1 text-xs text-glaze-muted">
           <ArrowUpRight className="mt-0.5 shrink-0" aria-hidden="true" size={13} />
           {hint}
         </p>

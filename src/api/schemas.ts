@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RANGES, type RangeKey } from "../dashboard/query";
 import {
   ACTIONS,
   API_SCOPES,
@@ -24,6 +25,11 @@ const enabledFilter = z
   .transform((v) => (v === "1" || v === "true" ? true : undefined));
 
 const V1MessageQuerySchema = z.object({
+  range: z
+    .enum(Object.keys(RANGES) as [RangeKey, ...RangeKey[]])
+    .optional()
+    .catch(undefined),
+  outcome: z.enum(ACTIONS).optional().catch(undefined),
   view: z.enum(MAILBOX_VIEWS).catch("focus"),
   direction: z.enum(DIRECTIONS).optional().catch(undefined),
   category: z
@@ -60,6 +66,8 @@ const V1MessageQuerySchema = z.object({
 export function parseV1MessageQuery(params: URLSearchParams): V1MessageQuery {
   const q = V1MessageQuerySchema.parse(Object.fromEntries(params.entries()));
   const out: V1MessageQuery = { view: q.view, limit: q.limit };
+  if (q.range) out.range = q.range;
+  if (q.outcome) out.outcome = q.outcome;
   if (q.direction) out.direction = q.direction;
   if (q.category) out.category = q.category;
   if (q.importance) out.importance = q.importance;

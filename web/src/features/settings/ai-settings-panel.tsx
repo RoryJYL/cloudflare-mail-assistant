@@ -1,8 +1,8 @@
 import { Flask } from "@phosphor-icons/react";
 import type { RulesResponse } from "@server/dashboard/contract";
-import { type Rules, RulesSchema, type Settings } from "@server/policy/schema";
+import type { Rules, Settings } from "@server/policy/schema";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
 import { Checkbox, NumberField } from "@/components/controls";
@@ -19,7 +19,7 @@ import type { FieldErrors, PolicyDraft } from "@/features/policy/use-policy-draf
 import { CategoryTable } from "@/features/rules/category-table";
 import { SenderRules } from "@/features/rules/sender-rules";
 import { TestRunDialog } from "@/features/rules/test-run-dialog";
-import type { AiTab } from "./settings-sections";
+import { type AiTab, tabForRulesError } from "./settings-sections";
 
 const toNumber = (v: number | null) => (v !== null && Number.isFinite(v) ? v : Number.NaN);
 const toPercent = (r: number) => (Number.isFinite(r) ? Math.round(r * 100) : null);
@@ -53,7 +53,15 @@ export function AiSettingsPanel({
   const re = rulesDraft.errors;
   const tiered = settings.classifierMode === "tiered";
 
-  const draftValid = useMemo(() => (r ? RulesSchema.safeParse(r).success : false), [r]);
+  useEffect(() => {
+    if (tab !== "models" || window.location.hash !== "#h-ai-glance-settings") return;
+    const frame = requestAnimationFrame(() => {
+      const heading = document.getElementById("h-ai-glance-settings");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [tab]);
 
   const setRule = <F extends keyof Rules>(key: F, value: Rules[F]) =>
     rulesDraft.update((prev) => ({ ...prev, [key]: value }));
@@ -92,17 +100,29 @@ export function AiSettingsPanel({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {headerMeta}
-            <Button variant="secondary" size="sm" disabled={!r} onClick={() => setTestOpen(true)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!r}
+              onClick={() => {
+                if (
+                  rulesDraft.validateDraft((errors) =>
+                    onTabChange(tabForRulesError(errors) ?? "senders"),
+                  )
+                )
+                  setTestOpen(true);
+              }}
+            >
               <Flask aria-hidden="true" size={14} weight="bold" />
               {t("rules.dryRun")}
             </Button>
           </div>
         </header>
 
-        <div className="max-w-full overflow-x-auto pb-0.5">
+        <div className="@container max-w-full pb-0.5">
           <SegmentedControl
             aria-label={t("rules.tabsAria")}
-            className="max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&_[role=tab]]:h-auto max-sm:[&_[role=tab]]:min-h-9 max-sm:[&_[role=tab]]:whitespace-normal max-sm:[&_[role=tab]]:px-1"
+            className="overflow-hidden @max-[600px]:[&_[role=tab]]:min-w-0 @max-[600px]:grid @max-[600px]:w-full @max-[600px]:grid-cols-2 @max-[600px]:[&_[role=tab]]:h-auto @max-[600px]:[&_[role=tab]]:min-h-9 @max-[600px]:[&_[role=tab]]:whitespace-normal @max-[600px]:[&_[role=tab]]:px-1"
             size="sm"
             value={tab}
             options={tabs}
@@ -119,9 +139,10 @@ export function AiSettingsPanel({
                 </span>
                 <InfoTip>{t("settings.classifierTip")}</InfoTip>
               </div>
-              <div className="max-w-full overflow-x-auto pb-0.5">
+              <div className="@container max-w-full pb-0.5">
                 <SegmentedControl
                   aria-label={t("settings.classifierMode")}
+                  className="overflow-hidden @max-[420px]:grid @max-[420px]:w-full @max-[420px]:grid-cols-1 @max-[420px]:[&_[role=tab]]:h-auto @max-[420px]:[&_[role=tab]]:min-h-9 @max-[420px]:[&_[role=tab]]:min-w-0 @max-[420px]:[&_[role=tab]]:whitespace-normal @max-[420px]:[&_[role=tab]]:px-1"
                   value={settings.classifierMode}
                   options={modeOptions}
                   onValueChange={(v) => onSettingsChange("classifierMode", v)}
@@ -226,6 +247,7 @@ export function AiSettingsPanel({
             <section className="flex flex-col gap-4" aria-labelledby="h-ai-glance-settings">
               <h3
                 id="h-ai-glance-settings"
+                tabIndex={-1}
                 className="m-0 font-glaze-display text-[15px] font-extrabold text-glaze-ink"
               >
                 {t("settings.glanceTitle")}
@@ -500,13 +522,8 @@ export function AiSettingsPanel({
           ) : null)}
       </Tile>
 
-      {r && (
-        <TestRunDialog
-          open={testOpen}
-          onClose={() => setTestOpen(false)}
-          rules={r}
-          invalid={!draftValid}
-        />
+      {r && testOpen && (
+        <TestRunDialog open={testOpen} onClose={() => setTestOpen(false)} rules={r} />
       )}
     </>
   );

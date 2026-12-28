@@ -57,7 +57,7 @@ export function GlanceReportList({
     if (!ids.length || batch.isPending) return;
     try {
       const res = await batch.mutateAsync({ ids, op });
-      toast({ title: t("mailbox.batchDone", { count: res.affected }), status: "normal" });
+      toast({ title: t(`messages.batchResult.${op}`, { count: res.affected }), status: "normal" });
     } catch (err) {
       toast({
         title: t("common.actionFailed", {
@@ -70,7 +70,7 @@ export function GlanceReportList({
 
   const hasUnread = (ids: readonly string[]) =>
     ids.some((id) => sources[id] && !sources[id].isRead);
-  const lowHasUnread = hasUnread(lowMessageIds);
+  const lowUnread = lowMessageIds.filter((id) => !sources[id]?.isRead);
 
   return (
     <div className="flex flex-col gap-4">
@@ -209,7 +209,12 @@ export function GlanceReportList({
                         variant="ghost"
                         size="sm"
                         disabled={batch.isPending}
-                        onClick={() => void batchOp(validIds, "mark_read")}
+                        onClick={() =>
+                          void batchOp(
+                            validIds.filter((id) => !sources[id]?.isRead),
+                            "mark_read",
+                          )
+                        }
                       >
                         <CheckCircle size={13} weight="bold" aria-hidden="true" />
                         {t("mailbox.markRead")}
@@ -351,16 +356,16 @@ export function GlanceReportList({
 
             {lowMessageIds.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                {lowHasUnread && (
+                {lowUnread.length > 0 && (
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
                     disabled={batch.isPending}
-                    onClick={() => void batchOp(lowMessageIds, "mark_read")}
+                    onClick={() => void batchOp(lowUnread, "mark_read")}
                   >
                     <CheckCircle size={13} weight="bold" aria-hidden="true" />
-                    {t("glance.markNoiseRead")}
+                    {t("glance.markNoiseRead", { count: lowUnread.length })}
                   </Button>
                 )}
                 <Button
@@ -371,7 +376,7 @@ export function GlanceReportList({
                   onClick={() => void batchOp(lowMessageIds, "archive")}
                 >
                   <Archive size={13} weight="bold" aria-hidden="true" />
-                  {t("glance.archiveNoise")}
+                  {t("glance.archiveNoise", { count: lowMessageIds.length })}
                 </Button>
               </div>
             )}
