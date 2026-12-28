@@ -40,10 +40,8 @@ export const SettingsSchema = z.object({
 export type Settings = z.infer<typeof SettingsSchema>;
 
 export const SENDER_MATCHES = ["address", "domain", "subject"] as const;
-export type SenderMatch = (typeof SENDER_MATCHES)[number];
 
 export const SENDER_ACTIONS = ["trust", "inbox", "quarantine"] as const;
-export type SenderAction = (typeof SENDER_ACTIONS)[number];
 
 export const SenderRuleSchema = z
   .object({

@@ -20,16 +20,14 @@ interface NavItem {
   icon: PhosphorIcon;
 }
 
-export const MAILBOX_NAV_ITEMS: NavItem[] = [
+const MAILBOX_NAV_ITEMS: NavItem[] = [
   { page: "overview", icon: SquaresFour },
   { page: "glance", icon: Sparkle },
   { page: "messages", icon: Tray },
   { page: "sent", icon: PaperPlaneTilt },
 ];
 
-export const CONFIG_NAV_ITEMS: NavItem[] = [{ page: "settings", icon: GearSix }];
-
-export const NAV_ITEMS: NavItem[] = [...MAILBOX_NAV_ITEMS, ...CONFIG_NAV_ITEMS];
+const CONFIG_NAV_ITEMS: NavItem[] = [{ page: "settings", icon: GearSix }];
 
 function onNav(e: MouseEvent<HTMLElement>, to: string | null, after?: () => void) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {

@@ -8,7 +8,7 @@ import type {
   V1MessageDetailDto,
   V1MessageSummaryDto,
 } from "@server/api/contract";
-import type { RangeKey } from "@server/dashboard/contract";
+import type { MessagesResponse, RangeKey } from "@server/dashboard/contract";
 import type {
   Action,
   Category,
@@ -30,7 +30,6 @@ import {
 } from "@tanstack/react-query";
 import { http } from "../core/http";
 import { glanceKeys } from "./glance-keys";
-import { messageKeys } from "./messages";
 import { policyKeys } from "./policy";
 import { statsKeys } from "./stats";
 
@@ -164,6 +163,12 @@ export const mailboxApi = {
       signal,
     }),
 
+  ruleSamples: (signal?: AbortSignal) =>
+    http.get<MessagesResponse>("/messages", {
+      params: { range: "30d", rawOnly: "1", limit: 50 },
+      signal,
+    }),
+
   detail: (id: string, signal?: AbortSignal) =>
     http.get<V1MessageDetailDto>(`/mailbox/messages/${encodeURIComponent(id)}`, { signal }),
 
@@ -258,6 +263,7 @@ export const mailboxKeys = {
   counts: () => [...mailboxKeys.all, "counts"] as const,
   lists: () => [...mailboxKeys.all, "list"] as const,
   list: (filters: MailboxListParams) => [...mailboxKeys.lists(), filters] as const,
+  ruleSamples: () => [...mailboxKeys.lists(), "rule-samples"] as const,
   details: () => [...mailboxKeys.all, "detail"] as const,
   detail: (id: string) => [...mailboxKeys.details(), id] as const,
   bodies: () => [...mailboxKeys.all, "body"] as const,
@@ -276,14 +282,24 @@ export function useMailboxCounts(enabled = true) {
   });
 }
 
+export function mailboxListOptions(filters: MailboxListParams) {
+  return infiniteQueryOptions({
+    queryKey: mailboxKeys.list(filters),
+    queryFn: ({ pageParam, signal }) => mailboxApi.list(filters, pageParam, signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+}
+
 export function useMailboxMessages(filters: MailboxListParams, enabled = true) {
-  return useInfiniteQuery({
-    ...infiniteQueryOptions({
-      queryKey: mailboxKeys.list(filters),
-      queryFn: ({ pageParam, signal }) => mailboxApi.list(filters, pageParam, signal),
-      initialPageParam: null as string | null,
-      getNextPageParam: (last) => last.nextCursor,
-    }),
+  return useInfiniteQuery({ ...mailboxListOptions(filters), enabled });
+}
+
+export function useRuleSamples(enabled: boolean) {
+  return useQuery({
+    queryKey: mailboxKeys.ruleSamples(),
+    queryFn: ({ signal }) => mailboxApi.ruleSamples(signal),
+    select: (data) => data.items.filter((item) => item.hasRaw),
     enabled,
   });
 }
@@ -320,7 +336,6 @@ function invalidateMailboxState(client: QueryClient) {
   const lists = client.invalidateQueries({ queryKey: mailboxKeys.lists() });
   void client.invalidateQueries({ queryKey: mailboxKeys.counts() });
   void client.invalidateQueries({ queryKey: mailboxKeys.threads() });
-  void client.invalidateQueries({ queryKey: messageKeys.lists() });
   void client.invalidateQueries({ queryKey: statsKeys.all });
   return Promise.all([lists, client.invalidateQueries({ queryKey: glanceKeys.all })]);
 }
@@ -347,7 +362,6 @@ export function batchMessageOptions(client: QueryClient) {
         for (const id of ids) {
           client.removeQueries({ queryKey: mailboxKeys.detail(id) });
           client.removeQueries({ queryKey: [...mailboxKeys.bodies(), id] });
-          client.removeQueries({ queryKey: messageKeys.detail(id) });
         }
       } else {
         void client.invalidateQueries({ queryKey: mailboxKeys.details() });

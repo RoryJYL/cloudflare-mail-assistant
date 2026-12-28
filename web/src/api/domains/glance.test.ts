@@ -146,6 +146,7 @@ describe("速览和待办同步", () => {
       ...(["auto", "show", "block"] as const).map((mode) => mailboxKeys.body("id", mode)),
     ];
     for (const key of keys) client.setQueryData(key, { id: "id" });
+    client.setQueryData(mailboxKeys.ruleSamples(), { items: [{ id: "id" }] });
     client.setQueryData(mailboxKeys.body("other", "auto"), { id: "other" });
     vi.spyOn(glanceApi, "get").mockResolvedValue({ ...initial, todos: [] });
     vi.spyOn(mailboxApi, "batch").mockResolvedValue({ affected: 1 });
@@ -154,6 +155,7 @@ describe("速览和待办同步", () => {
       op: "delete",
     });
     for (const key of keys) expect(client.getQueryData(key)).toBeUndefined();
+    expect(client.getQueryState(mailboxKeys.ruleSamples())?.isInvalidated).toBe(true);
     expect(client.getQueryData(mailboxKeys.body("other", "auto"))).toEqual({ id: "other" });
     expect(client.getQueryData<GlanceResponse>(queryKey)?.todos).toEqual([]);
     expect(glanceApi.get).toHaveBeenCalledOnce();

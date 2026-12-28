@@ -78,13 +78,6 @@ export const TOMBSTONE_SET_SQL = `deleted_at = ?, updated_at = ?, raw_key = NULL
   key_info = '{}', classifier_trace = NULL, decision_reason = '', cc = '[]', bcc = '[]', reply_to = NULL,
   message_id = NULL, in_reply_to = NULL, references_json = '[]', auth = '{}'`;
 
-export async function currentSyncSeq(db: D1Database): Promise<number> {
-  const row = await db
-    .prepare("SELECT seq FROM sync_state WHERE k = 'messages'")
-    .first<{ seq: number }>();
-  return row?.seq ?? 0;
-}
-
 /**
  * 软删除为墓碑：同一个 batch（事务）内分配 seq 并写入全部行，返回被删行原先的 R2 raw_key。
  */

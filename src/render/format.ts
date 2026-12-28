@@ -10,15 +10,6 @@ export function formatDateTime(d: Date, timeZone: string): string {
   }).format(d);
 }
 
-export function formatDate(d: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone,
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  }).format(d);
-}
-
 export function formatPercent(n: number): string {
   return new Intl.NumberFormat("zh-CN", { style: "percent", maximumFractionDigits: 0 }).format(n);
 }

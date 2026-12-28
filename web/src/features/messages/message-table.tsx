@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/table";
 import { MailHeading, MailMatch, SelectLoaded } from "@/features/messages/mail-list-parts";
 import { useDateFormat } from "@/lib/format";
-import { categoryHue, STORED_ACTION_STATUS, storedActionLabel } from "@/lib/labels";
+import { ACTION_STATUS, actionLabel, categoryHue } from "@/lib/labels";
 import type { MailboxFilters } from "@/lib/url-state";
 
 export const senderOf = (m: { fromName: string | null; fromAddress: string }) =>
@@ -277,8 +277,8 @@ export function MessageTable({
               </TableCell>
 
               <TableCell className="whitespace-nowrap">
-                <StatusPill status={STORED_ACTION_STATUS[m.action]} size="sm">
-                  {storedActionLabel(m.action)}
+                <StatusPill status={ACTION_STATUS[m.action]} size="sm">
+                  {actionLabel(m.action)}
                 </StatusPill>
               </TableCell>
 

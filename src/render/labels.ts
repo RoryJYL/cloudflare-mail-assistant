@@ -1,4 +1,4 @@
-import type { Action, AuthStatus, Category, Importance } from "../domain/types";
+import type { AuthStatus, Category, Importance } from "../domain/types";
 import type { Tone } from "./ui/tokens";
 
 export const CATEGORY_LABEL: Record<Category, string> = {
@@ -29,12 +29,6 @@ export const IMPORTANCE_LABEL: Record<Importance, string> = {
   high: "高",
   normal: "中",
   low: "低",
-};
-
-export const ACTION_LABEL: Record<Action, string> = {
-  forward: "重点邮件",
-  inbox: "普通收件",
-  quarantine: "已拦截",
 };
 
 export function authLabel(s: AuthStatus): string {

@@ -1,28 +1,22 @@
-import { describe, expect, it } from "vitest";
-import type { Filters } from "@/lib/url-state";
+import { describe, expect, it, vi } from "vitest";
 import { authKeys, authQueries } from "./auth";
-import { messageKeys, messageQueries, messagesApi } from "./messages";
+import { mailboxApi, mailboxKeys, mailboxListOptions } from "./mailbox";
 import { policyKeys, policyQueries } from "./policy";
 import { statsKeys, statsQueries } from "./stats";
 import { telegramKeys, telegramQueries } from "./telegram";
 
-const SAMPLE_FILTERS: Filters = {
-  range: "7d",
-  q: "invoice",
-  action: "forward",
-  category: "",
-  escalated: false,
-};
+const SAMPLE_FILTERS = { view: "all", range: "7d", q: "invoice", outcome: "forward" } as const;
 
 describe("hierarchical query keys", () => {
-  it("groups message lists and details under messageKeys.all", () => {
-    const listKey = messageKeys.list(SAMPLE_FILTERS);
-    const detailKey = messageKeys.detail("abc-123");
+  it("groups message lists and details under mailboxKeys.all", () => {
+    const listKey = mailboxKeys.list(SAMPLE_FILTERS);
+    const detailKey = mailboxKeys.detail("abc-123");
 
-    expect(listKey.slice(0, 1)).toEqual(messageKeys.all);
-    expect(listKey.slice(0, 2)).toEqual(messageKeys.lists());
-    expect(detailKey.slice(0, 1)).toEqual(messageKeys.all);
-    expect(detailKey.slice(0, 2)).toEqual(messageKeys.details());
+    expect(listKey.slice(0, 1)).toEqual(mailboxKeys.all);
+    expect(listKey.slice(0, 2)).toEqual(mailboxKeys.lists());
+    expect(mailboxKeys.ruleSamples().slice(0, 2)).toEqual(mailboxKeys.lists());
+    expect(detailKey.slice(0, 1)).toEqual(mailboxKeys.all);
+    expect(detailKey.slice(0, 2)).toEqual(mailboxKeys.details());
   });
 
   it("groups policy, stats, auth, and telegram keys under their domain roots", () => {
@@ -44,13 +38,33 @@ describe("queryOptions factories", () => {
     expect(policyQueries.rules().queryKey).toEqual(policyKeys.rules());
     expect(telegramQueries.status().queryKey).toEqual(telegramKeys.status());
 
-    const listOpts = messageQueries.list(SAMPLE_FILTERS);
-    expect(listOpts.queryKey).toEqual(messageKeys.list(SAMPLE_FILTERS));
+    const listOpts = mailboxListOptions(SAMPLE_FILTERS);
+    expect(listOpts.queryKey).toEqual(mailboxKeys.list(SAMPLE_FILTERS));
     expect(listOpts.initialPageParam).toBeNull();
     expect(listOpts.getNextPageParam({ items: [], nextCursor: "c2" }, [], null, [])).toBe("c2");
 
-    expect(messagesApi.rawUrl("id/with space")).toBe(
-      "/dashboard/api/messages/id%2Fwith%20space/raw",
+    expect(mailboxApi.rawUrl("id/with space")).toBe(
+      "/dashboard/api/mailbox/messages/id%2Fwith%20space/raw",
     );
   });
+});
+
+it("规则试跑只请求最近 30 天内保留原文的 50 封邮件", async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(Response.json({ items: [], nextCursor: null }));
+  vi.stubGlobal("fetch", fetch);
+  try {
+    await mailboxApi.ruleSamples();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const url = new URL(String(fetch.mock.calls[0]?.[0]), "https://example.com");
+    expect(url.pathname).toBe("/dashboard/api/messages");
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      range: "30d",
+      rawOnly: "1",
+      limit: "50",
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

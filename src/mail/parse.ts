@@ -125,8 +125,3 @@ export function getHeader(mail: Pick<ParsedMail, "headers">, key: string): strin
   const k = key.toLowerCase();
   return mail.headers.find((h) => h.key === k)?.value ?? null;
 }
-
-export function getHeaders(mail: Pick<ParsedMail, "headers">, key: string): string[] {
-  const k = key.toLowerCase();
-  return mail.headers.filter((h) => h.key === k).map((h) => h.value);
-}

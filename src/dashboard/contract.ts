@@ -29,10 +29,6 @@ export interface MessagesResponse {
   nextCursor: string | null;
 }
 
-export interface DeleteMessagesRequest {
-  ids: string[];
-}
-
 export interface DeleteMessagesResponse {
   deleted: number;
 }

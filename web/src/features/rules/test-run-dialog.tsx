@@ -4,7 +4,7 @@ import type { Rules } from "@server/policy/schema";
 import { cn } from "cn";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useMessages, useTestRun } from "@/api";
+import { useRuleSamples, useTestRun } from "@/api";
 import { Select } from "@/components/controls";
 import { Dialog } from "@/components/dialogs";
 import { InfoTip } from "@/components/info-tip";
@@ -16,15 +16,6 @@ import { resolveLocale } from "@/i18n";
 import { formatPercent, useDateFormat } from "@/lib/format";
 import { ACTION_STATUS, actionLabel, categoryHue, pathLabel } from "@/lib/labels";
 
-const RECENT = {
-  range: "30d",
-  rawOnly: true,
-  q: "",
-  action: "",
-  category: "",
-  escalated: false,
-} as const;
-
 export interface TestRunDialogProps {
   open: boolean;
   onClose: () => void;
@@ -34,10 +25,8 @@ export interface TestRunDialogProps {
 export function TestRunDialog({ open, onClose, rules }: TestRunDialogProps) {
   const { t } = useTranslation();
   const fmt = useDateFormat();
-  const messages = useMessages(RECENT, open);
-  const items = (messages.data?.pages.flatMap((p) => p.items) ?? [])
-    .filter((m) => m.hasRaw)
-    .slice(0, 50);
+  const messages = useRuleSamples(open);
+  const items = messages.data ?? [];
   const [selected, setMessageId] = useState("");
   const run = useTestRun();
 

@@ -7,23 +7,11 @@ export { CATEGORY_ORDER };
 
 export const SERIES: readonly Action[] = ["forward", "inbox", "quarantine"];
 
-export const ACTION_STATUS: Record<Action, Status> = {
-  forward: "info",
-  inbox: "normal",
-  quarantine: "error",
-};
-
-export const STORED_ACTION_STATUS: Record<StoredAction, Status> = {
+export const ACTION_STATUS: Record<StoredAction, Status> = {
   forward: "info",
   inbox: "normal",
   quarantine: "error",
   sent: "normal",
-};
-
-export const ACTION_HUE: Record<Action, Hue> = {
-  forward: "sky",
-  inbox: "peach",
-  quarantine: "coral",
 };
 
 export const SERIES_COLOR: Record<Action, string> = {
@@ -32,7 +20,7 @@ export const SERIES_COLOR: Record<Action, string> = {
   quarantine: HUE_PALETTES.coral[500],
 };
 
-export const CATEGORY_HUE: Record<Category, Hue> = {
+const CATEGORY_HUE: Record<Category, Hue> = {
   verification: "periwinkle",
   action_required: "peach",
   personal: "sky",
@@ -44,13 +32,7 @@ export const CATEGORY_HUE: Record<Category, Hue> = {
   phishing: "coral",
 };
 
-export function authStatusTone(s: AuthStatus): Status {
-  if (s === "pass") return "normal";
-  if (s === "fail" || s === "softfail") return "error";
-  return "disabled";
-}
-
-const PATH_HUE: Record<string, Hue> = {
+const PATH_HUE = {
   clairic: "aqua",
   "clairic+llm": "periwinkle",
   llm: "lilac",
@@ -58,27 +40,21 @@ const PATH_HUE: Record<string, Hue> = {
   fallback: "peach",
   user: "sky",
   unknown: "lemon",
-};
+} satisfies Record<string, Hue>;
 
-const KNOWN_PATHS = new Set([
-  "clairic",
-  "clairic+llm",
-  "llm",
-  "rule",
-  "fallback",
-  "user",
-  "unknown",
-]);
+function isKnownPath(path: string): path is keyof typeof PATH_HUE {
+  return Object.hasOwn(PATH_HUE, path);
+}
 
 export function pathLabel(path: string): string {
-  if (KNOWN_PATHS.has(path)) {
-    return i18n.t(`domain.paths.${path as "clairic"}`);
+  if (isKnownPath(path)) {
+    return i18n.t(`domain.paths.${path}`);
   }
   return path;
 }
 
 export function pathHue(path: string): Hue {
-  return PATH_HUE[path] ?? "sky";
+  return isKnownPath(path) ? PATH_HUE[path] : "sky";
 }
 
 export function categoryLabel(c: Category | null): string {
@@ -89,11 +65,7 @@ export function categoryHue(c: Category): Hue {
   return CATEGORY_HUE[c] ?? "sky";
 }
 
-export function actionLabel(a: Action): string {
-  return i18n.t(`domain.actions.${a}`);
-}
-
-export function storedActionLabel(a: StoredAction): string {
+export function actionLabel(a: StoredAction): string {
   return i18n.t(`domain.actions.${a}`);
 }
 

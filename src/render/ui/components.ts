@@ -132,10 +132,6 @@ export function factTiles(facts: Fact[], opts: TileOptions = {}): string {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${cells}</tr></table>`;
 }
 
-export function cardHeader(leftHtml: string, rightText: string): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:6px;"><tr><td valign="middle">${leftHtml}</td><td valign="middle" align="right">${text(rightText, { size: 12, muted: true })}</td></tr></table>`;
-}
-
 export interface EntryOptions {
   title: string;
   meta: string;

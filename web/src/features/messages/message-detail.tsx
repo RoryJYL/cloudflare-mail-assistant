@@ -40,13 +40,7 @@ import { useToast } from "@/components/ui/toast";
 import { useMailAction } from "@/features/messages/use-mail-action";
 import { resolveLocale } from "@/i18n";
 import { formatPercent, useDateFormat } from "@/lib/format";
-import {
-  authLabel,
-  categoryHue,
-  pathLabel,
-  STORED_ACTION_STATUS,
-  storedActionLabel,
-} from "@/lib/labels";
+import { ACTION_STATUS, actionLabel, authLabel, categoryHue, pathLabel } from "@/lib/labels";
 import { PRESS_CLASS } from "@/lib/motion";
 import { safeSetMailHtml } from "@/lib/safe-html";
 import { useCopy } from "@/lib/use-copy";
@@ -395,7 +389,7 @@ function DetailStatusBadges({ m }: { m: V1MessageDetailDto }) {
       {m.category && (
         <HueTag hue={categoryHue(m.category)}>{t(`domain.categories.${m.category}`)}</HueTag>
       )}
-      <StatusPill status={STORED_ACTION_STATUS[m.action]}>{storedActionLabel(m.action)}</StatusPill>
+      <StatusPill status={ACTION_STATUS[m.action]}>{actionLabel(m.action)}</StatusPill>
       {m.importance === "high" && (
         <HueTag hue="peach">{t("messages.detail.highImportance")}</HueTag>
       )}
