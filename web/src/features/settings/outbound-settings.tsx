@@ -1,22 +1,39 @@
-import { ArrowUpRight, LockSimple } from "@phosphor-icons/react";
 import {
+  ArrowUpRight,
+  CheckCircle,
+  LockSimple,
+  ShieldCheck,
+  WarningCircle,
+} from "@phosphor-icons/react";
+import {
+  isLoopback,
   type OutboundProvider,
   type OutboundStatus,
   OutboundUpdate,
+  ResendResult,
   WebhookSecret,
 } from "@server/outbound/schema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useEffect, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { isConflictError } from "@/api";
 import { http } from "@/api/core/http";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { HueTag } from "@/components/ui/hue-tag";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { SaveFeedback } from "@/features/policy/use-policy-draft";
+import { replaceSearch } from "@/lib/url-state";
+
+function connectionNotice() {
+  const params = new URLSearchParams(window.location.search);
+  const result = ResendResult.safeParse(params.get("resend"));
+  if (!result.success || params.get("section") !== "outbound") return null;
+  return { result: result.data, revokeFailed: params.get("revoke") === "failed" };
+}
 
 const queryKey = ["outbound"] as const;
 const providers = [
@@ -29,6 +46,30 @@ export function useOutboundDraft(active: boolean) {
   const client = useQueryClient();
   const [draft, setDraft] = useState<OutboundUpdate | null>(null);
   const [saving, setSaving] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [redirectTo, setRedirectTo] = useState("");
+  const [notice, setNotice] = useState(connectionNotice);
+  useEffect(() => {
+    if (redirectTo) window.location.assign(redirectTo);
+  }, [redirectTo]);
+  useEffect(() => {
+    if (!connectionNotice()) return;
+    replaceSearch((params) => {
+      params.delete("resend");
+      params.delete("revoke");
+    });
+  }, []);
+  useEffect(() => {
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) {
+        setRedirectTo("");
+        setConnecting(false);
+        void client.invalidateQueries({ queryKey });
+      }
+    }
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, [client]);
   const [feedback, setFeedback] = useState<SaveFeedback | null>(null);
   const query = useQuery({
     queryKey,
@@ -40,7 +81,15 @@ export function useOutboundDraft(active: boolean) {
   const status = query.data;
   const provider = draft?.provider ?? status?.provider;
   const hasKey = status?.keySource === "worker" || status?.keySource === "dashboard";
-  const dirty = !!draft;
+  // Only the provider selection can be pending when starting OAuth. Leave other navigation guards intact.
+  const dirty =
+    !redirectTo &&
+    !!draft &&
+    (provider !== "resend" ||
+      hasKey ||
+      !!draft.apiKey ||
+      !!draft.webhookSecret ||
+      !!draft.clearWebhook);
   const error =
     draft?.webhookSecret && !WebhookSecret.safeParse(draft.webhookSecret).success
       ? t("settings.outbound.invalidWebhook")
@@ -52,12 +101,33 @@ export function useOutboundDraft(active: boolean) {
             ? t("settings.outbound.invalid")
             : null;
 
+  async function connect() {
+    if (!status || connecting) return;
+    setNotice(null);
+    setConnecting(true);
+    try {
+      const { url } = await http.post<{ url: string }>("/outbound/resend/start", {
+        baseVersion: draft?.baseVersion ?? status.version,
+      });
+      setRedirectTo(url);
+    } catch (err) {
+      const conflict = isConflictError(err);
+      setNotice({ result: conflict ? "conflict" : "failed", revokeFailed: false });
+      setConnecting(false);
+      if (conflict) {
+        setDraft(null);
+        void query.refetch();
+      }
+    }
+  }
+
   function edit(
     provider: OutboundProvider,
     changes: Omit<OutboundUpdate, "baseVersion" | "provider"> = {},
   ) {
     if (!status) return;
     setFeedback(null);
+    setNotice(null);
     const next = { ...(draft?.provider === provider ? draft : {}), ...changes };
     setDraft(
       provider === status.provider &&
@@ -120,7 +190,10 @@ export function useOutboundDraft(active: boolean) {
     clearWebhook: draft?.clearWebhook ?? false,
     hasKey,
     dirty,
-    saving,
+    saving: saving || connecting,
+    connecting,
+    connect,
+    notice,
     feedback,
     edit,
     reset,
@@ -136,9 +209,11 @@ export function useOutboundDraft(active: boolean) {
 export function OutboundFields({
   form,
   sender,
+  otherChanges,
 }: {
   form: ReturnType<typeof useOutboundDraft>;
   sender: string;
+  otherChanges: boolean;
 }) {
   const { t } = useTranslation();
   const { query, provider, hasKey, edit } = form;
@@ -158,7 +233,12 @@ export function OutboundFields({
   const { keySource, webhookSource, canStoreKey } = query.data;
   const storedWebhook = webhookSource === "dashboard" || webhookSource === "unreadable";
   const storedKey = keySource === "dashboard" || keySource === "unreadable" || storedWebhook;
-  const publicOrigin = window.location.protocol === "https:" ? window.location.origin : "";
+  const local = isLoopback(window.location.hostname);
+  const publicOrigin =
+    !local && window.location.protocol === "https:" ? window.location.origin : "";
+  const blocked = otherChanges || !!form.apiKey || !!form.webhookSecret || form.clearWebhook;
+  const notice = form.notice;
+  const success = notice?.result === "connected" || notice?.result === "local";
   const hasWebhook = webhookSource === "dashboard" || webhookSource === "worker";
   const invalid = form.feedback?.kind === "invalid";
   return (
@@ -180,6 +260,57 @@ export function OutboundFields({
               : t("settings.outbound.choose")}
         </p>
       </div>
+      {notice && (!success || (query.data.provider === "resend" && hasKey)) && (
+        <div className="flex flex-col gap-2 text-[13px]">
+          <p
+            role="status"
+            className={`m-0 flex items-start gap-2 ${success ? "text-glaze-ok-fg" : "text-glaze-danger-fg"}`}
+          >
+            {success ? (
+              <CheckCircle size={17} weight="fill" className="shrink-0" aria-hidden="true" />
+            ) : (
+              <WarningCircle size={17} weight="fill" className="shrink-0" aria-hidden="true" />
+            )}
+            {t(`settings.outbound.result.${notice.result}`)}
+          </p>
+          {notice.revokeFailed && (
+            <p role="alert" className="m-0 text-glaze-danger-fg">
+              {t("settings.outbound.revokeFailed")}
+            </p>
+          )}
+        </div>
+      )}
+      {provider === "resend" && (
+        <div className="flex flex-col gap-4 border-b border-glaze-line pb-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <h3 className="m-0 flex items-center gap-1.5 text-sm font-semibold text-glaze-ink">
+              <ShieldCheck size={18} weight="duotone" aria-hidden="true" />
+              {t("settings.outbound.auto")}
+            </h3>
+            <p className="m-0 text-[13px] leading-relaxed text-glaze-label [overflow-wrap:anywhere]">
+              <Trans
+                i18nKey="settings.outbound.autoHint"
+                components={{ strong: <strong className="font-bold text-glaze-ink" /> }}
+              />
+            </p>
+            {blocked && (
+              <p className="m-0 text-xs text-glaze-muted">{t("settings.outbound.pending")}</p>
+            )}
+            {!local && !publicOrigin && (
+              <p className="m-0 text-xs text-glaze-muted">{t("settings.outbound.https")}</p>
+            )}
+          </div>
+          <Button
+            type="button"
+            loading={form.connecting}
+            disabled={!canStoreKey || blocked || (!local && !publicOrigin)}
+            onClick={() => void form.connect()}
+          >
+            {t("settings.outbound.connect")}
+            <ArrowUpRight size={16} weight="bold" aria-hidden="true" />
+          </Button>
+        </div>
+      )}
       {provider === "cloudflare" && storedKey && (
         <label
           htmlFor="clear-resend-key"
@@ -196,8 +327,8 @@ export function OutboundFields({
       {provider === "resend" && (
         <Field invalid={invalid}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <FieldLabel htmlFor="resend-api-key">Resend API Key</FieldLabel>
+            <div className="flex flex-wrap items-center gap-2">
+              <FieldLabel htmlFor="resend-api-key">{t("settings.outbound.manual")}</FieldLabel>
               {hasKey && (
                 <HueTag size="xs" hue="mint">
                   {keySource === "worker"
@@ -243,7 +374,7 @@ export function OutboundFields({
       {provider === "resend" && (
         <Field invalid={invalid}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <FieldLabel htmlFor="resend-webhook-secret">
                 {t("settings.outbound.webhook")}
               </FieldLabel>

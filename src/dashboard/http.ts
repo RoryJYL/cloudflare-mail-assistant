@@ -47,7 +47,7 @@ export async function readJson(request: Request): Promise<unknown> {
 }
 
 export async function readUtf8Bounded(
-  request: Request,
+  request: Request | Response,
   maxBytes: number,
   exact = false,
 ): Promise<string> {

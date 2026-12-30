@@ -17,6 +17,7 @@ import { handleOutboundApi } from "./outbound-api";
 import { handlePolicyApi, type PolicyApiDeps } from "./policy-api";
 import { parseMessageQuery, parseStatsQuery, rangeStart } from "./query";
 import { type DashboardRepository, tzOffsetMinutes } from "./repository";
+import { handleResendOAuth } from "./resend-oauth";
 import { handleTelegramApi, type TelegramApiDeps } from "./telegram-api";
 import { handleTokensApi, type TokensApiDeps } from "./tokens-api";
 
@@ -32,6 +33,7 @@ export interface DashboardDeps {
   assets: { fetch(request: Request): Promise<Response> };
   policy?: PolicyApiDeps;
   outbound?: OutboundSettings;
+  waitUntil?: (task: Promise<unknown>) => void;
   telegram?: TelegramApiDeps;
   tokens?: TokensApiDeps;
   /** 惰性构建 App API 依赖（需要读取 Settings），只在命中 /mailbox 路由时调用 */
@@ -102,6 +104,18 @@ export async function handleDashboard(
       const route = path.slice(`${BASE}/api`.length);
       if (route === "/outbound" && deps.outbound) {
         return await handleOutboundApi(request, deps.outbound);
+      }
+      if (route.startsWith("/outbound/resend/") && deps.outbound && deps.policy) {
+        const task = handleResendOAuth(
+          request,
+          deps.outbound,
+          deps.policy.readonly.senderAddress,
+          identity,
+          deps.now(),
+        );
+        // Keep cleanup and revocation alive if the tab closes during provisioning.
+        if (method === "GET") deps.waitUntil?.(task.catch(() => undefined));
+        return await task;
       }
       if (deps.policy) {
         const res = await handlePolicyApi(method, route, request, deps.policy, identity);

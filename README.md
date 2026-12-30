@@ -123,8 +123,13 @@ cp -n wrangler.jsonc wrangler.local.jsonc
 网页和 API 主动发送的邮件（包括草稿、回复、收件人信息和附件）会交给 Resend，适用其发送额度。收信、重点摘要和原文转发仍由 Cloudflare 处理，请保留 `MAILER` 绑定。
 
 1. 在 Resend [验证发件域名](https://resend.com/docs/guides/dns/cloudflare)，域名应与 `SENDER_ADDRESS` 一致。只添加发信所需记录，保留 Cloudflare Email Routing 的收信 MX。
-2. 创建仅限该域名的 [Sending access 密钥](https://resend.com/docs/dashboard/api-keys/permissions)。
-3. 进入 **系统设置 → 发信服务**，选择 **Resend**，填入 API Key 并保存。密钥经 AES-GCM 加密后写入 D1，网页只显示配置状态。切回 Cloudflare 时默认保留密钥，也可勾选删除。保存从下一次发信开始生效，发送失败不会自动切换服务。
+2. 在 **系统设置 → 发信服务** 选择 **Resend**。可以自动配置或手动填写。
+   - **连接 Resend**。在授权页选中已验证域名所在的团队，选择 **Full access**。助手通过 [OAuth 和 PKCE](https://resend.com/docs/guides/building-a-resend-oauth-client) 临时获取管理权限，在当前 HTTPS 域名下复用或创建订阅 `email.sent` 的 `/webhooks/resend` 端点，并创建仅限发件域名的发信密钥。自动保存后请求撤销 OAuth 授权，不保存访问令牌或刷新令牌。选择 Sending access 时也会请求撤销，原设置保留。回环地址只配置发信，在公网部署后需重新连接。
+   - **手动填写 API Key**。自行创建仅限发件域名的 [Sending access 密钥](https://resend.com/docs/dashboard/api-keys/permissions)，粘贴后保存。需要会话归组时再填写下方的 Webhook 签名密钥。
+
+若 Webhook 名额已满或已有同地址的端点未启用、缺少订阅，自动配置会停止，不改动已有端点。配置时使用对外提供服务的看板域名。OAuth 回调位于 `/dashboard/api/outbound/resend/callback`，保留 Cloudflare Access 保护。
+
+密钥经 AES-GCM 加密后写入 D1，网页只显示配置状态。重新连接会创建新密钥，替换或清除本地配置不会撤销 Resend 中的旧 Key。切回 Cloudflare 时默认保留密钥。保存从下一次发信开始生效，发送失败不会自动切换服务。
 
 **部署说明**　`npm run deploy` 和 `npm run deploy:local` 会迁移 D1。项目三个部署脚本在发布成功后检查 Worker Secret，仅在缺少 `OUTBOUND_ENCRYPTION_KEY` 时生成 32 字节随机密钥并通过 [Wrangler](https://developers.cloudflare.com/workers/configuration/secrets/) 写入。这一步会额外发布一个版本。后续部署复用此密钥，删除或更换后需重新填写 API Key。CI 仍按工作流配置迁移 D1。
 
@@ -132,7 +137,7 @@ cp -n wrangler.jsonc wrangler.local.jsonc
 
 也可用环境变量部署。将 `OUTBOUND_PROVIDER` 设为 `resend` 并用 `npx wrangler secret put RESEND_API_KEY -c wrangler.local.jsonc` 设置 API Key。网页保存的服务和密钥分别优先于环境变量。删除网页密钥不会删除 Worker Secret。
 
-**会话归组**　要让对方首次回复也能归入原会话，在 [Resend Webhooks](https://resend.com/webhooks) 添加 `https://你的邮件助手域名/webhooks/resend`，只订阅 [email.sent](https://resend.com/docs/webhooks/emails/sent)。把该端点的 Signing Secret（`whsec_…`）填入发信服务设置，或使用 `RESEND_WEBHOOK_SECRET` Worker Secret。保留仅发送权限的 API Key 即可。
+**手动配置会话归组**　要让对方首次回复也能归入原会话，在 [Resend Webhooks](https://resend.com/webhooks) 添加 `https://你的邮件助手域名/webhooks/resend`，只订阅 [email.sent](https://resend.com/docs/webhooks/emails/sent)。把该端点的 Signing Secret（`whsec_…`）填入发信服务设置，或使用 `RESEND_WEBHOOK_SECRET` Worker Secret。保留仅发送权限的 API Key 即可。
 
 回调路径必须允许公网 HTTPS POST。若 Cloudflare Access 覆盖整站，只为该精确路径放行，保留看板和 API 的原有访问控制。Worker [验证回调签名](https://resend.com/docs/webhooks/verify-webhooks-requests)后按 Resend 资源 ID 更新 D1 中的 Message-ID，并合并先到的回复。R2 原文仍是发送时的本地副本。未配置回调仍可发信，但首次回复可能另起会话。旧版未记录 Resend 资源 ID 的历史邮件不能自动补关联。
 
@@ -254,8 +259,13 @@ For Telegram, run `npx wrangler secret put TELEGRAM_BOT_TOKEN -c wrangler.local.
 Resend processes messages sent from the dashboard and API, including drafts you send, replies, recipient details and attachments. Its sending quotas apply. Keep the `MAILER` binding. Cloudflare still handles inbound mail, priority summaries and forwarding.
 
 1. [Verify the domain](https://resend.com/docs/guides/dns/cloudflare) of `SENDER_ADDRESS` in Resend. Add only the sending records and keep the inbound MX records for Cloudflare Email Routing.
-2. Create a [Sending access key](https://resend.com/docs/dashboard/api-keys/permissions) restricted to that domain.
-3. Go to **Settings → Sending Service**, choose **Resend**, enter the API key and save. The Worker encrypts the key with AES-GCM before storing it in D1. The dashboard only shows its status. Switching to Cloudflare keeps the key unless you select the delete option. Changes take effect on the next send. Failed sends never switch providers automatically.
+2. In **Settings → Sending Service**, select **Resend** and choose a setup method.
+   - **Connect Resend**. Pick the team with your verified domain and choose **Full access**. The dashboard uses [OAuth with PKCE](https://resend.com/docs/guides/building-a-resend-oauth-client) to reuse or create an `email.sent` webhook at `/webhooks/resend` on this HTTPS host and create a send-only key restricted to the sender domain. It automatically saves the settings and requests revocation without storing access or refresh tokens. Choosing Sending access also triggers revocation and leaves existing settings intact. Loopback setup skips the webhook. Connect again from the public site after deployment.
+   - **Enter API key manually**. Create a [Sending access key](https://resend.com/docs/dashboard/api-keys/permissions) restricted to this domain, paste it, and save. For conversation threading, add the webhook signing secret as described below.
+
+Use the public dashboard hostname for setup. If the endpoint limit is reached or the matching webhook is disabled or missing the subscription, setup stops and preserves existing endpoints. Keep Cloudflare Access enabled for the OAuth callback at `/dashboard/api/outbound/resend/callback`.
+
+The Worker encrypts credentials with AES-GCM before storing them in D1. The dashboard only shows their status. Reconnecting creates a new key. Replacing or clearing credentials here leaves previous keys active in Resend. Switching to Cloudflare keeps the key by default. Changes take effect on the next send. Failed sends never switch providers automatically.
 
 **Deployment**　`npm run deploy` and `npm run deploy:local` apply D1 migrations. All three project deploy scripts check the Worker after deployment. If `OUTBOUND_ENCRYPTION_KEY` is missing, the script generates 32 random bytes and uses [Wrangler](https://developers.cloudflare.com/workers/configuration/secrets/) to set the secret, deploying one additional version. Later deployments preserve the key. If you delete or replace it, re-enter the API key. CI migrations still follow the workflow configuration.
 
@@ -263,7 +273,7 @@ Running `wrangler deploy` directly skips initialization. For other deployment me
 
 For environment-based configuration, set `OUTBOUND_PROVIDER` to `resend` and run `npx wrangler secret put RESEND_API_KEY -c wrangler.local.jsonc`. The provider and key saved in the dashboard each override their environment defaults. Deleting the dashboard key leaves the Worker secret intact.
 
-**Conversation threading** Add `https://your-mail-host/webhooks/resend` in [Resend Webhooks](https://resend.com/webhooks) and subscribe to [email.sent](https://resend.com/docs/webhooks/emails/sent) only. Paste the endpoint's Signing Secret (`whsec_…`) into Sending Service or set the `RESEND_WEBHOOK_SECRET` Worker secret. The API key only needs sending access.
+**Manual conversation threading setup** Add `https://your-mail-host/webhooks/resend` in [Resend Webhooks](https://resend.com/webhooks) and subscribe to [email.sent](https://resend.com/docs/webhooks/emails/sent) only. Paste the endpoint's Signing Secret (`whsec_…`) into Sending Service or set the `RESEND_WEBHOOK_SECRET` Worker secret. The API key only needs sending access.
 
 Allow public HTTPS POST on this exact path. If Cloudflare Access protects the whole host, exempt only the webhook path and keep dashboard and API protection intact. The Worker [verifies the signature](https://resend.com/docs/webhooks/verify-webhooks-requests), matches the Resend resource ID, updates Message-ID in D1 and merges early replies. The R2 original remains the locally generated copy. Without the webhook, sending works but first replies can start separate conversations. Older messages archived without a Resend resource ID cannot be matched automatically.
 

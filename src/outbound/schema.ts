@@ -41,3 +41,22 @@ export interface OutboundStatus {
   canStoreKey: boolean;
   version: number;
 }
+
+export const ResendResult = z.enum([
+  "connected",
+  "local",
+  "cancelled",
+  "expired",
+  "permission",
+  "domain",
+  "hook",
+  "limit",
+  "conflict",
+  "failed",
+  "cleanup",
+]);
+export type ResendResult = z.infer<typeof ResendResult>;
+
+export function isLoopback(hostname: string) {
+  return ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+}

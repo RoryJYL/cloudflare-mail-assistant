@@ -560,7 +560,13 @@ export function SettingsPage() {
                   title={t("settings.nav.outbound")}
                   description={t("settings.outbound.description")}
                 />
-                <OutboundFields form={outbound} sender={ro.senderAddress} />
+                <OutboundFields
+                  form={outbound}
+                  sender={ro.senderAddress}
+                  otherChanges={
+                    draft.dirty || rulesDraft.dirty || !!pairing.name || !!pairing.pubKey
+                  }
+                />
               </Tile>
             )}
 

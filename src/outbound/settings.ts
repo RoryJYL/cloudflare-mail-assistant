@@ -66,6 +66,21 @@ export class OutboundSettings {
     private readonly workerWebhookSecret = "",
   ) {}
 
+  // 临时授权上下文只存放在加密的 HttpOnly Cookie 中，与持久化凭据隔离。
+  async sealSession(value: string, binding: string) {
+    const key = await importKey(this.encryptionKey);
+    if (!key) throw new Error("Missing outbound encryption key");
+    return seal(value, key, new TextEncoder().encode(`resend.oauth:${binding}`));
+  }
+
+  async openSession(value: string, binding: string) {
+    const key = await importKey(this.encryptionKey);
+    if (!key) return null;
+    return unseal(value, key, new TextEncoder().encode(`resend.oauth:${binding}`)).catch(
+      () => null,
+    );
+  }
+
   private async row() {
     return this.db.prepare("SELECT * FROM outbound_settings WHERE id = 1").first<Row>();
   }

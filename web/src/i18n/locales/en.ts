@@ -378,6 +378,33 @@ export const en: TranslationDict = {
     themeLight: "Light",
     themeDark: "Dark",
     outbound: {
+      auto: "Automatic setup",
+      connect: "Connect Resend",
+      autoHint:
+        "Choose <strong>Full access</strong> on Resend. We’ll create and save a send-only key for this domain, then revoke access. Connecting replaces the key used here.",
+      manual: "Enter API key manually",
+      pending: "Save or clear your pending changes before connecting.",
+      https: "Open settings on your public HTTPS site.",
+      revokeFailed:
+        "We couldn’t confirm revocation. Check Resend and revoke the Cloudflare Mail grant.",
+      result: {
+        connected: "Resend is enabled and the webhook is configured.",
+        local:
+          "Resend sending is enabled locally. Connect from your public HTTPS site to configure the webhook.",
+        cancelled: "Authorization cancelled. Settings are unchanged.",
+        expired: "This authorization request is no longer valid. Connect again.",
+        permission:
+          "Sending access cannot configure Resend. Reconnect with Full access or enter a key manually. Settings are unchanged.",
+        domain:
+          "Verify this sender domain and enable sending in the selected Resend team, then try again.",
+        hook: "Enable the existing webhook for this URL and subscribe to email.sent in Resend, then reconnect.",
+        limit:
+          "Your Resend webhook limit is reached. Existing endpoints are unchanged. Enter a key manually for sending only.",
+        conflict: "Sending settings changed in another tab. Review them and reconnect.",
+        failed: "Setup did not finish. Try again or enter an API key manually.",
+        cleanup:
+          "Setup failed and cleanup was incomplete. Check Resend for the new key and webhook.",
+      },
       description:
         "Applies to new messages, replies and drafts sent from the dashboard and API. Cloudflare still handles incoming mail, summaries and forwarding.",
       cloudflare: "Cloudflare sends from {{sender}} by default.",

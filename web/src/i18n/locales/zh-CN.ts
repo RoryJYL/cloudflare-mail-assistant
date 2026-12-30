@@ -368,6 +368,28 @@ export const zhCN = {
     themeLight: "浅色",
     themeDark: "深色",
     outbound: {
+      auto: "自动配置",
+      connect: "连接 Resend",
+      autoHint:
+        "在授权页选择 <strong>Full access</strong>。系统会创建并保存仅限该域名的发信 Key，然后自动撤销授权，连接成功会替换此处使用的密钥。",
+      manual: "手动填写 API Key",
+      pending: "请先保存或清除未提交的内容，再连接 Resend。",
+      https: "请从公网 HTTPS 地址打开系统设置。",
+      revokeFailed: "未能确认撤销授权，请到 Resend 检查并撤销 Cloudflare Mail 的授权。",
+      result: {
+        connected: "已启用 Resend 发信，Webhook 已配置。",
+        local: "已在本地启用 Resend 发信。请在公网 HTTPS 环境重新连接以配置 Webhook。",
+        cancelled: "已取消授权，原设置未变。",
+        expired: "授权请求已失效，请重新连接 Resend。",
+        permission:
+          "仅发信权限无法自动配置。请重新连接并选择 Full access，或手动填写 API Key。原设置未变。",
+        domain: "所选团队尚未验证此发件域名或未启用发信。请检查域名和团队后重试。",
+        hook: "当前地址已有 Webhook。请在 Resend 中启用它并订阅 email.sent，再重新连接。",
+        limit: "Resend 的 Webhook 名额已用完。现有端点未改动，可手动填写 API Key 仅启用发信。",
+        conflict: "发信设置已在其他页面更新，请确认后重新连接。",
+        failed: "自动配置未完成，请重试或手动填写 API Key。",
+        cleanup: "配置失败，部分新建资源未能清理。请在 Resend 检查本次创建的 Key 和 Webhook。",
+      },
       description:
         "用于网页和 API 的新邮件、回复及草稿发送。收信、摘要和转发仍由 Cloudflare 处理。",
       cloudflare: "通过 Cloudflare 发送，默认发件地址为 {{sender}}。",

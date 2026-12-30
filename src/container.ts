@@ -146,6 +146,7 @@ export function createDashboardDeps(
     assets: env.ASSETS,
     policy: policyDeps(env, logger, repo, raw, teamDomain, now),
     outbound: createOutboundSettings(env),
+    waitUntil,
     telegram: telegramDeps(env, logger, now),
     tokens: {
       tokens: new D1TokenStore(env.DB),
