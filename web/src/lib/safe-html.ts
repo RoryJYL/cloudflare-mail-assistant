@@ -1,18 +1,7 @@
-/**
- * Defense-in-depth client-side HTML insertion following modern-web-guidance
- * (`sanitize-untrusted-html`). The server already whitelists mail HTML
- * (`src/mail/sanitize-html.ts`); this layer re-checks it in the browser.
- *
- * Unknown elements are unwrapped (their children are kept) rather than removed:
- * marketing mail routinely wraps the whole body in `<center>`, `<font>` or
- * vendor tags, and removing the wrapper would drop the entire message. Only
- * elements whose content is code, CSS or embedded documents are removed with
- * their content.
- *
- * The tree is cleaned in inert template content before any resources can load; when the native
- * `Element.prototype.setHTML` exists it is still used for the final insert.
- */
+import { isSafeMailCss } from "@server/mail/sanitize-html";
 
+// Mail is parsed without a browsing context, then checked before we adopt
+// nodes. Never re-parse sanitized markup or put sender CSS in the app document.
 const ALLOWED_ELEMENTS = [
   "a",
   "abbr",
@@ -79,12 +68,7 @@ const ALLOWED_ELEMENTS = [
   "wbr",
 ] as const;
 
-/**
- * Presentational attributes only. `style`, `class`, `bgcolor`, and `color` stay
- * out: in the dashboard's light DOM they could position content over the app UI,
- * pick up the app's own utility classes, or clash with theme-adaptive
- * light/dark text contrast when `style` is stripped.
- */
+// Only the isolated reader can opt in to the sender's styles and selectors.
 const ALLOWED_ATTRIBUTES = [
   "align",
   "alt",
@@ -110,7 +94,7 @@ const ALLOWED_ATTRIBUTES = [
 ] as const;
 
 /**
- * Removed together with their content: code, CSS, embedded documents/media,
+ * Removed together with their content: code, embedded documents/media,
  * form controls, and raw-text/metadata blocks.
  */
 const DROP_WITH_CONTENT = new Set([
@@ -137,7 +121,6 @@ const DROP_WITH_CONTENT = new Set([
   "plaintext",
   "script",
   "select",
-  "style",
   "svg",
   "template",
   "textarea",
@@ -150,40 +133,71 @@ const DROP_WITH_CONTENT = new Set([
 const ALLOWED_ELEMENT_SET = new Set<string>(ALLOWED_ELEMENTS);
 const ALLOWED_ATTR_SET = new Set<string>(ALLOWED_ATTRIBUTES);
 
-export function safeSetMailHtml(
-  container: HTMLElement,
-  untrustedHtml: string,
-  allowRemoteImages = false,
-): void {
-  const template = container.ownerDocument.createElement("template");
-  template.innerHTML = untrustedHtml;
-  sanitizeNodeTree(template.content, allowRemoteImages);
+const FRAME_ELEMENTS = new Set(["article", "footer", "header", "main", "section"]);
+const FRAME_ATTRIBUTES = new Set([
+  "class",
+  "id",
+  "style",
+  "hidden",
+  "bgcolor",
+  "color",
+  "text",
+  "hspace",
+  "vspace",
+  "nowrap",
+]);
 
-  if ("setHTML" in Element.prototype) {
-    (
-      container as HTMLElement & {
-        setHTML(
-          input: string,
-          options?: { sanitizer?: { elements: readonly string[]; attributes: readonly string[] } },
-        ): void;
-      }
-    ).setHTML(template.innerHTML, {
-      sanitizer: {
-        elements: ALLOWED_ELEMENTS,
-        attributes: ALLOWED_ATTRIBUTES,
-      },
-    });
-  } else {
-    container.replaceChildren(template.content);
+export function setMailFrameContent(
+  frame: HTMLIFrameElement,
+  html: string,
+  allowRemoteImages: boolean,
+): void {
+  const doc = frame.contentDocument;
+  if (
+    doc?.URL !== "about:srcdoc" ||
+    !frame.hasAttribute("sandbox") ||
+    frame.sandbox.contains("allow-scripts")
+  )
+    return;
+
+  // Parsing a full document retains body attributes and styles from the head.
+  // The detached document has no window and cannot request remote images.
+  const source = document.implementation.createHTMLDocument("");
+  source.documentElement.innerHTML = html;
+  const body = source.body;
+  if (body?.localName !== "body") return;
+  sanitizeNodeTree(source.head, allowRemoteImages, true);
+  sanitizeAttributes(body, allowRemoteImages, true);
+  sanitizeNodeTree(body, allowRemoteImages, true);
+  for (const image of body.querySelectorAll<HTMLImageElement>("img:not([src])")) {
+    // Keep template visibility rules on alternate text when images are off.
+    if (!image.alt || image.hidden) {
+      image.remove();
+      continue;
+    }
+    const fallback = source.createElement("span");
+    fallback.textContent = image.alt;
+    for (const name of ["class", "id", "style"]) {
+      const value = image.getAttribute(name);
+      if (value) fallback.setAttribute(name, value);
+    }
+    image.replaceWith(fallback);
   }
-  // A blocked image should leave readable alternate text, not a broken icon.
-  for (const image of container.querySelectorAll<HTMLImageElement>("img:not([src])")) {
-    image.replaceWith(image.alt || "");
+  hardenLinks(body);
+  // Preserve body-child selectors and keep the trusted frame stylesheet first.
+  for (const style of doc.head.querySelectorAll("style[data-mail-style]")) style.remove();
+  for (const style of source.head.querySelectorAll("style")) {
+    style.setAttribute("data-mail-style", "");
+    doc.head.append(style);
   }
-  hardenLinks(container);
+  doc.body.replaceWith(body);
 }
 
-export function sanitizeNodeTree(root: ParentNode, allowRemoteImages = false): void {
+export function sanitizeNodeTree(
+  root: ParentNode,
+  allowRemoteImages = false,
+  isolated = false,
+): void {
   for (const node of Array.from(root.childNodes)) {
     if (node.nodeType === Node.TEXT_NODE) continue;
     if (node.nodeType !== Node.ELEMENT_NODE) {
@@ -196,28 +210,45 @@ export function sanitizeNodeTree(root: ParentNode, allowRemoteImages = false): v
       el.remove();
       continue;
     }
+    if (tag === "style") {
+      if (!isolated || !isSafeMailCss(el.textContent ?? "")) {
+        el.remove();
+      } else {
+        sanitizeAttributes(el, allowRemoteImages, isolated);
+      }
+      continue;
+    }
     // Clean the subtree first so unwrapped children are already safe.
-    sanitizeNodeTree(el, allowRemoteImages);
-    if (!ALLOWED_ELEMENT_SET.has(tag)) {
+    sanitizeNodeTree(el, allowRemoteImages, isolated);
+    if (!ALLOWED_ELEMENT_SET.has(tag) && !(isolated && FRAME_ELEMENTS.has(tag))) {
       el.replaceWith(extractChildren(el, el.ownerDocument));
       continue;
     }
-    for (const attr of Array.from(el.attributes)) {
-      const name = attr.name.toLowerCase();
-      if (!ALLOWED_ATTR_SET.has(name)) {
-        el.removeAttribute(attr.name);
-        continue;
-      }
-      if (
-        name === "src" &&
-        (tag !== "img" || (!allowRemoteImages && !/^data:/i.test(attr.value.trim())))
-      ) {
-        el.removeAttribute(attr.name);
-        continue;
-      }
-      if ((name === "href" || name === "src") && !isSafeUrl(attr.value, name === "src")) {
-        el.removeAttribute(attr.name);
-      }
+    sanitizeAttributes(el, allowRemoteImages, isolated);
+  }
+}
+
+function sanitizeAttributes(el: Element, allowRemoteImages: boolean, isolated: boolean) {
+  const tag = el.localName;
+  for (const attr of Array.from(el.attributes)) {
+    const name = attr.name.toLowerCase();
+    if (isolated && (FRAME_ATTRIBUTES.has(name) || (name === "media" && tag === "style"))) {
+      if (name === "style" && !isSafeMailCss(attr.value)) el.removeAttribute(attr.name);
+      continue;
+    }
+    if (!ALLOWED_ATTR_SET.has(name) || (name === "href" && tag !== "a")) {
+      el.removeAttribute(attr.name);
+      continue;
+    }
+    if (
+      name === "src" &&
+      (tag !== "img" || (!allowRemoteImages && !/^data:/i.test(attr.value.trim())))
+    ) {
+      el.removeAttribute(attr.name);
+      continue;
+    }
+    if ((name === "href" || name === "src") && !isSafeUrl(attr.value, name === "src")) {
+      el.removeAttribute(attr.name);
     }
   }
 }

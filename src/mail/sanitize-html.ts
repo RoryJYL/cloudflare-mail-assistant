@@ -1,3 +1,5 @@
+import { generate, parse, walk } from "css-tree";
+
 export interface RemoteImageInfo {
   url: string;
   alt: string | null;
@@ -25,11 +27,13 @@ const ALLOWED_TAGS = new Set([
   "a",
   "abbr",
   "address",
+  "article",
   "b",
   "bdi",
   "bdo",
   "big",
   "blockquote",
+  "body",
   "br",
   "caption",
   "center",
@@ -47,18 +51,21 @@ const ALLOWED_TAGS = new Set([
   "figcaption",
   "figure",
   "font",
+  "footer",
   "h1",
   "h2",
   "h3",
   "h4",
   "h5",
   "h6",
+  "header",
   "hr",
   "i",
   "img",
   "ins",
   "kbd",
   "li",
+  "main",
   "mark",
   "ol",
   "p",
@@ -66,6 +73,7 @@ const ALLOWED_TAGS = new Set([
   "q",
   "s",
   "samp",
+  "section",
   "small",
   "span",
   "strike",
@@ -106,9 +114,10 @@ const RAW_TEXT_TAGS = new Set([
 /** 连同子内容一起丢弃的普通元素 */
 const DROP_WITH_CONTENT_TAGS = new Set(["svg", "math", "object", "applet", "template", "select"]);
 
-const GLOBAL_ATTRS = new Set(["align", "dir", "lang", "title", "class", "style"]);
+const GLOBAL_ATTRS = new Set(["align", "dir", "lang", "title", "class", "style", "id", "hidden"]);
 const TAG_ATTRS: Record<string, ReadonlySet<string>> = {
   a: new Set(["href", "name"]),
+  body: new Set(["bgcolor", "text"]),
   img: new Set(["src", "alt", "width", "height", "border", "hspace", "vspace"]),
   table: new Set(["width", "border", "cellpadding", "cellspacing", "bgcolor", "height"]),
   td: new Set(["width", "height", "colspan", "rowspan", "valign", "bgcolor", "nowrap"]),
@@ -128,8 +137,53 @@ const TAG_ATTRS: Record<string, ReadonlySet<string>> = {
   time: new Set(["datetime"]),
 };
 
-const DANGEROUS_CSS =
-  /\\|url\s*\(|image-set\s*\(|(?:^|[^-])image\s*\(|expression\s*\(|javascript\s*:|vbscript\s*:|@import|behavior\s*:|-moz-binding|<\//i;
+// The reader checks the serialized result again before applying it in the frame.
+// Only <img> may load a resource, even when the user enables remote images.
+export function isSafeMailCss(css: string): boolean {
+  // The frame grows with its content. A child sized to 100vh plus a footer
+  // would otherwise make every resize increase the document height again.
+  if (/\d[sld]?v(?:h|b|max)\b/i.test(css)) return false;
+  return !/[\\<]|\/\*|@import|url\s*\(|image(?:-set)?\s*\(|(?:cross-fade|expression|paint|element|src)\s*\(|(?:javascript|vbscript|behavior|-moz-binding)\s*:/i.test(
+    css,
+  );
+}
+
+// Keep layout rules around an unsupported declaration (e.g. a remote font in
+// the same stylesheet as the desktop/mobile visibility rules).
+function cleanCss(css: string, context: "stylesheet" | "declarationList"): string {
+  if (context === "declarationList" && isSafeMailCss(css)) return css;
+  try {
+    const ast = parse(css, { context, parseCustomProperty: true });
+    walk(ast, function (node, item, list) {
+      if (!list) return;
+      if (node.type === "Atrule") {
+        if (
+          /^(media|supports)$/i.test(node.name) &&
+          node.block &&
+          (!node.prelude || isSafeMailCss(generate(node.prelude)))
+        )
+          return;
+      } else if (node.type === "Rule") {
+        if (node.prelude.type === "SelectorList" && isSafeMailCss(generate(node.prelude))) return;
+      } else if (node.type === "Declaration") {
+        if (node.value.type !== "Raw" && isSafeMailCss(generate(node))) return this.skip;
+      } else if (
+        node.type !== "Raw" &&
+        node.type !== "Comment" &&
+        node.type !== "CDO" &&
+        node.type !== "CDC"
+      ) {
+        return;
+      }
+      list.remove(item);
+      return this.skip;
+    });
+    const result = generate(ast);
+    return isSafeMailCss(result) ? result : "";
+  } catch {
+    return "";
+  }
+}
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&",
@@ -181,9 +235,14 @@ interface Attr {
   value: string;
 }
 
+interface MailHtmlOptions {
+  allowRemoteImages?: boolean;
+  resolveInlineImage?: (url: string) => string | null;
+}
+
 export function sanitizeMailHtml(
   rawHtml: string,
-  options: { allowRemoteImages?: boolean } = {},
+  options: MailHtmlOptions = {},
 ): SanitizedMailHtml {
   const input = rawHtml.replace(/\0/g, "");
   const out: string[] = [];
@@ -257,8 +316,11 @@ export function sanitizeMailHtml(
         const close = findRawTextEnd(input, i, name);
         const content = input.slice(i, close.contentEnd);
         i = close.end;
-        if (name === "style" && !DANGEROUS_CSS.test(content) && !content.includes("<")) {
-          out.push(`<style>${content}</style>`);
+        if (name === "style") {
+          const css = cleanCss(content, "stylesheet");
+          const media = parsed.attrs.find((a) => a.name === "media")?.value;
+          const attr = media ? ` media="${escapeAttr(decodeEntities(media))}"` : "";
+          if (css) out.push(`<style${attr}>${css}</style>`);
         }
         continue;
       }
@@ -272,7 +334,7 @@ export function sanitizeMailHtml(
       const tag = name === "image" ? "img" : name;
       if (!ALLOWED_TAGS.has(tag)) continue;
 
-      const rendered = renderStartTag(tag, parsed.attrs, options.allowRemoteImages === true);
+      const rendered = renderStartTag(tag, parsed.attrs, options);
       if (rendered.remoteImage) hasRemoteImages = true;
       if (rendered.remoteImageInfo) remoteImages.push(rendered.remoteImageInfo);
       if (rendered.html) out.push(rendered.html);
@@ -331,7 +393,7 @@ function parseImgStyleTraits(styleText: string): {
 function renderStartTag(
   tag: string,
   attrs: Attr[],
-  allowRemoteImages: boolean,
+  { allowRemoteImages, resolveInlineImage }: MailHtmlOptions,
 ): { html: string | null; remoteImage: boolean; remoteImageInfo: RemoteImageInfo | null } {
   const allowed = TAG_ATTRS[tag];
   const parts: string[] = [];
@@ -358,6 +420,8 @@ function renderStartTag(
       if (attr.name === "alt") {
         const trimmed = decoded.trim();
         imgAlt = trimmed || null;
+      } else if (attr.name === "hidden") {
+        imgHidden = true;
       } else if (attr.name === "width") {
         imgWidth = parsePixelDim(decoded);
       } else if (attr.name === "height") {
@@ -366,14 +430,15 @@ function renderStartTag(
     }
 
     if (attr.name === "style") {
-      if (DANGEROUS_CSS.test(decoded)) continue;
+      const style = cleanCss(decoded, "declarationList");
+      if (!style) continue;
       if (tag === "img") {
-        const traits = parseImgStyleTraits(decoded);
+        const traits = parseImgStyleTraits(style);
         styleWidth = traits.width;
         styleHeight = traits.height;
-        imgHidden = traits.hidden;
+        imgHidden ||= traits.hidden;
       }
-      parts.push(`style="${escapeAttr(decoded)}"`);
+      parts.push(`style="${escapeAttr(style)}"`);
       continue;
     }
 
@@ -393,7 +458,8 @@ function renderStartTag(
           allowRemoteImages ? `src="${escapeAttr(url)}"` : `data-blocked-src="${escapeAttr(url)}"`,
         );
       } else {
-        parts.push(`src="${escapeAttr(url)}"`);
+        const inline = /^cid:/i.test(url) ? resolveInlineImage?.(url) : null;
+        parts.push(`src="${escapeAttr(inline ?? url)}"`);
       }
       continue;
     }

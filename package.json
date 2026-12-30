@@ -46,6 +46,7 @@
     }
   },
   "dependencies": {
+    "css-tree": "^3.2.1",
     "postal-mime": "^4.2.1",
     "zod": "^4.6.7"
   },
@@ -55,6 +56,7 @@
     "@phosphor-icons/react": "^2.1.10",
     "@tailwindcss/vite": "^4.3.5",
     "@tanstack/react-query": "^5.108.4",
+    "@types/css-tree": "^3.2.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

@@ -5,7 +5,8 @@ import type { GlanceRepository } from "../glance/repository";
 import { attachTodoSources, GlanceModelError, type GlanceService } from "../glance/service";
 import { domainOf } from "../lib/address";
 import type { Logger } from "../lib/logger";
-import { parseMailBody } from "../mail/parse";
+import { createInlineImageResolver } from "../mail/inline-images";
+import { type ParsedMailBody, parseMailBody } from "../mail/parse";
 import { sanitizeMailHtml } from "../mail/sanitize-html";
 import { resolve } from "../policy/policy";
 import { issuesOf, RulesSchema, type SenderRule } from "../policy/schema";
@@ -374,6 +375,7 @@ async function dispatch(
       const resolvedHtml = await resolveBodyHtml({
         record,
         rawHtml: parsed.html,
+        attachments: parsed.attachments,
         textExcerpt: parsed.text,
         remoteImagesParam: params.get("remoteImages"),
         deps,
@@ -865,6 +867,7 @@ async function dispatch(
 async function resolveBodyHtml(args: {
   record: MessageRecord;
   rawHtml: string | null;
+  attachments: ParsedMailBody["attachments"];
   textExcerpt: string;
   remoteImagesParam: string | null;
   deps: V1ApiDeps;
@@ -874,7 +877,8 @@ async function resolveBodyHtml(args: {
   remoteImagesShown: boolean;
   remoteImagesDecision: RemoteImagesDecision | null;
 }> {
-  if (!args.rawHtml) {
+  const { rawHtml, attachments } = args;
+  if (!rawHtml) {
     return {
       html: null,
       hasRemoteImages: false,
@@ -883,9 +887,15 @@ async function resolveBodyHtml(args: {
     };
   }
 
+  const sanitize = (allowRemoteImages: boolean) =>
+    sanitizeMailHtml(rawHtml, {
+      allowRemoteImages,
+      resolveInlineImage: createInlineImageResolver(attachments),
+    });
+
   const mode = args.remoteImagesParam;
   if (mode === "1" || mode === "show") {
-    const sanitized = sanitizeMailHtml(args.rawHtml, { allowRemoteImages: true });
+    const sanitized = sanitize(true);
     return {
       html: sanitized.html,
       hasRemoteImages: sanitized.hasRemoteImages,
@@ -897,7 +907,7 @@ async function resolveBodyHtml(args: {
   }
 
   if (mode === "0" || mode === "block") {
-    const sanitized = sanitizeMailHtml(args.rawHtml, { allowRemoteImages: false });
+    const sanitized = sanitize(false);
     return {
       html: sanitized.html,
       hasRemoteImages: sanitized.hasRemoteImages,
@@ -908,7 +918,7 @@ async function resolveBodyHtml(args: {
     };
   }
 
-  const blocked = sanitizeMailHtml(args.rawHtml, { allowRemoteImages: false });
+  const blocked = sanitize(false);
   if (!blocked.hasRemoteImages) {
     return {
       html: blocked.html,
@@ -928,7 +938,7 @@ async function resolveBodyHtml(args: {
   }
 
   if (args.record.direction === "outbound") {
-    const allowed = sanitizeMailHtml(args.rawHtml, { allowRemoteImages: true });
+    const allowed = sanitize(true);
     return {
       html: allowed.html,
       hasRemoteImages: true,
@@ -966,7 +976,7 @@ async function resolveBodyHtml(args: {
       remoteImages: blocked.remoteImages,
     });
     if (aiResult.allow) {
-      const allowed = sanitizeMailHtml(args.rawHtml, { allowRemoteImages: true });
+      const allowed = sanitize(true);
       return {
         html: allowed.html,
         hasRemoteImages: true,

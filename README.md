@@ -28,7 +28,7 @@
 
 同一域名下的多个地址共用一个收件箱。Cloudflare Mail 自动分类来信，按设置向已验证的邮箱投递重点邮件的摘要或原文。网页工作台支持搜索邮件、查看附件、管理草稿和使用域名地址发信。
 
-可按分类、未读状态或是否含附件筛选邮件，也可查找含验证码、金额、截止日期或快递单号的邮件。
+可按分类、未读状态或是否含附件筛选邮件，也可查找含验证码、金额、截止日期或快递单号的邮件。需要批量操作时，点击「选择」即可勾选多封邮件。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./public/screenshots/dashboard-inbox-dark-zh.png">
@@ -46,13 +46,25 @@ AI 速览按优先级汇总未读邮件，并将需要跟进的事项列为待�
   <img src="./public/screenshots/dashboard-glance-zh.png" alt="AI 速览把未读邮件分为需要跟进、了解一下和可略过，右侧列出两项待办和来源邮件" width="100%">
 </picture>
 
-### 邮件回复与草稿
+### 阅读原文、回复与草稿
+
+图文模式保留邮件的排版和内嵌图片。桌面和手机上均可切换到纯文本，也可单独显示或隐藏外部图片。
 
 在邮件详情中输入回复要求，AI 可结合原文生成回复并存入草稿箱。编辑器支持精简正文、调整语气和中英文翻译。草稿需手动发送。
 
-| 邮件原文与附件                                                                                | 回复编辑器与草稿                                                                            |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| ![邮件详情中的封面样片附件和 AI 起草回复选项](./public/screenshots/dashboard-messages-zh.png) | ![回复编辑器中的 B 版确认邮件和 AI 润色选项](./public/screenshots/dashboard-compose-zh.png) |
+| 邮件原文与附件                                                                                         | 回复编辑器与草稿                                                                        |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| ![《沿海》邮件原文中并排展示的两张封面样片和 PDF 附件](./public/screenshots/dashboard-messages-zh.png) | ![选择 B 版封面的回复草稿和 AI 润色选项](./public/screenshots/dashboard-compose-zh.png) |
+
+<details>
+<summary>手机端截图 · 收件箱与邮件原文</summary>
+
+<p align="center">
+  <img src="./public/screenshots/dashboard-inbox-mobile-zh.png" alt="手机收件箱中的截止日期、金额和验证码，单封邮件的操作收在更多菜单中" width="42%">
+  <img src="./public/screenshots/dashboard-messages-mobile-zh.png" alt="手机上查看《沿海》的两张内嵌封面样片和附件" width="42%">
+</p>
+
+</details>
 
 ### 分类规则、邮件投递与通知
 
@@ -126,7 +138,7 @@ cp -n wrangler.jsonc wrangler.local.jsonc
 
 Multiple addresses on the same domain share one inbox. Cloudflare Mail sorts incoming messages and delivers summaries or originals of priority messages to a verified address. The web dashboard supports search, attachments, drafts, and sending mail from a domain address.
 
-The inbox can filter mail by category, unread status, or attachments. Additional filters find messages containing verification codes, amounts, deadlines, or tracking numbers.
+Filter mail by category, unread status, or attachments. You can also find messages containing verification codes, amounts, deadlines, or tracking numbers. Choose **Select** to manage several messages at once.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./public/screenshots/dashboard-inbox-dark-en.png">
@@ -144,13 +156,25 @@ By default, AI Glance summarizes up to 50 unread messages from the last 24 hours
   <img src="./public/screenshots/dashboard-glance-en.png" alt="AI Glance showing two priority messages and a to-do list with links back to each email" width="100%">
 </picture>
 
-### Replies and drafts
+### Reading, replies, and drafts
+
+Formatted view preserves the email’s layout and inline images. On desktop and mobile, you can switch to plain text or choose whether to display external images.
 
 AI can draft a reply based on the original message and written instructions. The editor can shorten the text, adjust its tone, or translate it into English or Chinese. Replies are saved in Drafts and sent only on request.
 
-| Original message and attachments                                                             | Reply editor and drafts                                                                             |
-| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| ![Attached cover proof and AI reply options](./public/screenshots/dashboard-messages-en.png) | ![Reply confirming cover B with AI rewrite controls](./public/screenshots/dashboard-compose-en.png) |
+| Formatted message and attachments                                                                                               | Reply editor and drafts                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| ![The Coastlines email with two cover proofs side by side and a PDF attachment](./public/screenshots/dashboard-messages-en.png) | ![Draft reply choosing cover B with AI rewrite controls](./public/screenshots/dashboard-compose-en.png) |
+
+<details>
+<summary>Mobile screenshots · Inbox and message view</summary>
+
+<p align="center">
+  <img src="./public/screenshots/dashboard-inbox-mobile-en.png" alt="Mobile inbox with deadlines, amounts, a verification code, and a menu for each message" width="42%">
+  <img src="./public/screenshots/dashboard-messages-mobile-en.png" alt="The two inline Coastlines cover proofs and PDF attachment on mobile" width="42%">
+</p>
+
+</details>
 
 ### Mail rules, delivery, and notifications
 

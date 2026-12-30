@@ -43,12 +43,12 @@ import { resolveLocale } from "@/i18n";
 import { formatPercent, useDateFormat } from "@/lib/format";
 import { authLabel, categoryHue, pathLabel } from "@/lib/labels";
 import { PRESS_CLASS } from "@/lib/motion";
-import { safeSetMailHtml } from "@/lib/safe-html";
 import { useCopy } from "@/lib/use-copy";
 import type { ComposeSeed } from "./compose-dialog";
 import { MailActions } from "./mail-actions";
 import { MailCategory, MailOutcome } from "./mail-classification";
 import { attachmentSize, replySubject } from "./mail-content";
+import { MailHtmlFrame } from "./mail-html-frame";
 import { senderOf } from "./message-table";
 import { snoozeOptions } from "./snooze";
 
@@ -928,7 +928,6 @@ function MailBodySection({
   const { t } = useTranslation();
   const [remoteImages, setRemoteImages] = useState<RemoteImagesMode>("auto");
   const [mode, setMode] = useState<"html" | "text">("html");
-  const htmlContainerRef = useRef<HTMLDivElement>(null);
 
   const query = useMessageBody(messageId, remoteImages, hasRaw);
   const data = query.data;
@@ -943,16 +942,6 @@ function MailBodySection({
         : decisionSource === "manual"
           ? t("mailbox.body.remoteBlockedByManual")
           : t("mailbox.body.remoteBlocked");
-
-  useEffect(() => {
-    if (mode === "html" && data?.html && htmlContainerRef.current) {
-      safeSetMailHtml(
-        htmlContainerRef.current,
-        data.html,
-        data.remoteImagesShown && remoteImages !== "block",
-      );
-    }
-  }, [mode, data?.html, data?.remoteImagesShown, remoteImages]);
 
   return (
     <Section
@@ -1076,9 +1065,10 @@ function MailBodySection({
             ))}
 
           {mode === "html" && hasHtml ? (
-            <div
-              ref={htmlContainerRef}
-              className="mail-html min-w-0 overflow-x-auto rounded-inner border border-glaze-line/60 bg-glaze-popup p-4 text-[15px] leading-7 text-glaze-ink [&_a]:text-glaze-active-icon [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-glaze-line [&_blockquote]:pl-3 [&_img]:max-w-full [overflow-wrap:anywhere] [&_pre]:overflow-x-auto"
+            <MailHtmlFrame
+              title={t("mailbox.body.sectionTitle")}
+              html={data?.html ?? ""}
+              allowRemoteImages={Boolean(data?.remoteImagesShown && remoteImages !== "block")}
             />
           ) : (
             <pre

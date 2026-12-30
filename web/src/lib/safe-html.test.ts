@@ -127,6 +127,10 @@ class FakeElement extends FakeContainer {
   readonly namespaceURI: string;
   readonly attributes: FakeAttr[];
 
+  get textContent(): string {
+    return this.childNodes.map((n) => (n instanceof FakeText ? n.data : "")).join("");
+  }
+
   constructor(
     tag: string,
     ownerDocument: FakeDocument,
@@ -229,6 +233,33 @@ describe("sanitizeNodeTree", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("隔离阅读保留模板样式、颜色和可见性，禁止 CSS 联网、脚本及表单控件", () => {
+    const doc = new FakeDocument();
+    for (const allowRemoteImages of [false, true]) {
+      const root = doc.el("body", {}, [
+        doc.el("style", { media: "screen", onload: "bad()" }, [doc.text(".mobile{display:none}")]),
+        doc.el("style", {}, [doc.text('@import "https://tracker.example";')]),
+        doc.el("link", { rel: "stylesheet", href: "https://tracker.example" }),
+        doc.el("section", { class: "mobile", hidden: "", onclick: "bad()" }, [
+          doc.el("script", {}, [doc.text("bad()")]),
+          doc.el("input", { type: "text" }),
+          doc.el("td", { bgcolor: "#123", style: "font-size:24px", id: "code" }, [
+            doc.text("Code"),
+          ]),
+          doc.el("span", { style: "background-image:url(https://tracker.example)" }),
+          doc.el("img", { src: "https://img.example/logo", srcset: "https://tracker.example" }),
+        ]),
+      ]);
+      sanitizeNodeTree(root as unknown as ParentNode, allowRemoteImages, true);
+      expect(serializeNodes(root.childNodes)).toBe(
+        '<style media="screen">.mobile{display:none}</style><section class="mobile" hidden="">' +
+          '<td bgcolor="#123" style="font-size:24px" id="code">Code</td><span></span>' +
+          (allowRemoteImages ? '<img src="https://img.example/logo"></img>' : "<img></img>") +
+          "</section>",
+      );
+    }
   });
 
   it("默认仅保留内嵌位图，外部图片须显式允许", () => {

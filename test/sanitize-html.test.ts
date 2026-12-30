@@ -2,6 +2,56 @@ import { describe, expect, it } from "vitest";
 import { sanitizeMailHtml } from "../src/mail/sanitize-html";
 
 describe("sanitizeMailHtml", () => {
+  it("保留邮件的响应式布局和隐藏预览，逐条清理可能联网的样式", () => {
+    const template = `<html><head>
+      <style media="screen"><!--
+        @import "https://tracker.example/import";
+        @font-face {font-family: Demo; src: url(https://tracker.example/font)}
+        .mobile {display:none}
+        #code {font-size:34px; background:url(https://tracker.example/banner); color:#123}
+        @media only screen and (max-width:520px) {
+          .desktop {display: none !important}
+          .mobile {display: block !important}
+        }
+      --></style></head>
+      <body class="mail" bgcolor="#fff" onload="bad()">
+        <div hidden>preview</div>
+        <header class="desktop">Title</header><header class="mobile">Title</header>
+        <table><tr><td id="code" style="padding:12px; background-image:image-set('https://tracker.example/a' 1x); text-align:center">Code</td></tr></table>
+      </body></html>`;
+    for (const allowRemoteImages of [false, true]) {
+      const { html, hasRemoteImages } = sanitizeMailHtml(template, { allowRemoteImages });
+      expect(hasRemoteImages).toBe(false);
+      expect(html).toContain('<style media="screen">');
+      expect(html).toContain(".mobile{display:none}");
+      expect(html).toContain("#code{font-size:34px;color:#123}");
+      expect(html).toMatch(/@media .*max-width:520px.*\.desktop\{display:none!important\}/);
+      expect(html).toContain(".mobile{display:block!important}");
+      expect(html).toContain('<body class="mail" bgcolor="#fff">');
+      expect(html).toContain('<div hidden="">preview</div>');
+      expect(html).toContain('<header class="mobile">Title</header>');
+      expect(html).toContain('id="code" style="padding:12px;text-align:center"');
+      expect(html).not.toMatch(/tracker|@import|@font-face|onload/i);
+    }
+  });
+
+  it("保留安全的主题变量，去掉会让自适应阅读区持续增高的尺寸", () => {
+    const { html } = sanitizeMailHtml(
+      '<style>:root{--ink:#123}.main{color:var(--ink);min-height:100vh}</style><div style="height:100dvh;display:none"></div>',
+    );
+    expect(html).toContain(":root{--ink:#123}.main{color:var(--ink)}");
+    expect(html).toContain('style="display:none"');
+    expect(html).not.toContain("vh");
+  });
+
+  it("不因混杂远程样式而丢弃隐藏规则和图片尺寸", () => {
+    const r = sanitizeMailHtml(
+      '<img src="https://img.example/logo" style="background:url(https://tracker.example); width:120px; display:none">',
+    );
+    expect(r.html).not.toContain("tracker");
+    expect(r.remoteImages[0]).toMatchObject({ width: 120, hidden: true });
+  });
+
   it("拦截 data-src 在前的远程追踪像素", () => {
     const r = sanitizeMailHtml('<img data-src="x" src="https://t.example/p.gif">');
     expect(r.hasRemoteImages).toBe(true);

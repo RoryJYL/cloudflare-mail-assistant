@@ -144,33 +144,6 @@
     overflow-y: auto;
   }
 }
-.mail-html :where(p, ul, ol, blockquote, pre) {
-  margin-block: 0.65em;
-}
-.mail-html :where(ul, ol) {
-  padding-inline-start: 1.5em;
-  list-style: revert;
-}
-.mail-html :where(h1, h2, h3, h4, h5, h6) {
-  font-size: 1.1em;
-  font-weight: 700;
-  margin-block: 0.6em;
-}
-.mail-html :where(th, td) {
-  overflow-wrap: anywhere;
-}
-.mail-html :where(table) {
-  max-width: 100%;
-}
-.mail-html :where(img) {
-  height: auto;
-}
-.mail-html > :first-child {
-  margin-block-start: 0;
-}
-.mail-html > :last-child {
-  margin-block-end: 0;
-}
 @media (width < 640px) {
   .mail-reader [data-slot="drawer-header"] {
     padding-block: 0.75rem;
