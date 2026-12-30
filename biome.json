@@ -23,6 +23,9 @@
     "lineWidth": 100
   },
   "linter": {
+    "domains": {
+      "playwright": "none"
+    },
     "rules": {
       "preset": "recommended"
     }

@@ -155,6 +155,56 @@ describe("query", () => {
 });
 
 describe("handleDashboard", () => {
+  it("重新验证返回 304 时保留可缓存的响应头", async () => {
+    const { deps } = makeDeps({
+      assets: { fetch: async () => new Response(null, { status: 304 }) },
+    });
+    const cacheControl = async (path: string) =>
+      (await handleDashboard(await authedRequest(path), deps))?.headers.get("Cache-Control");
+    expect(await cacheControl("/dashboard/sw.js")).toBe("private, no-cache");
+    expect(await cacheControl("/dashboard/assets/index-abcdefgh.js")).toBe(
+      "private, max-age=31536000, immutable",
+    );
+    expect(await cacheControl("/dashboard/messages")).toBe("no-store");
+  });
+
+  it.each([
+    "sw.js",
+    "theme-init.js",
+    "manifest.webmanifest",
+    "offline/",
+    "offline/retry.js",
+    "favicon.svg",
+    "icons/icon-192.png",
+  ])("PWA 资源 %s 需要登录且缓存需重新验证", async (file) => {
+    const { deps } = makeDeps();
+    const path = `/dashboard/${file}`;
+    const denied = await handleDashboard(
+      new Request(`https://mail-assistant.example${path}`),
+      deps,
+    );
+    expect(denied?.status).toBe(403);
+    expect(denied?.headers.get("Cache-Control")).toBe("no-store");
+    const response = await handleDashboard(await authedRequest(path), deps);
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("Cache-Control")).toBe("private, no-cache");
+    expect(response?.headers.get("Service-Worker-Allowed")).toBeNull();
+  });
+
+  it("仅允许同源安装，不缓存身份信息与启动页", async () => {
+    const { deps } = makeDeps();
+    const response = await handleDashboard(
+      await authedRequest("/dashboard/messages?compose=1"),
+      deps,
+    );
+    const csp = response?.headers.get("Content-Security-Policy");
+    for (const rule of ["worker-src 'self'", "manifest-src 'self'", "object-src 'none'"])
+      expect(csp).toContain(rule);
+    expect(response?.headers.get("Cache-Control")).toBe("no-store");
+    const me = await handleDashboard(await authedRequest("/dashboard/api/me"), deps);
+    expect(me?.headers.get("Cache-Control")).toBe("no-store");
+  });
+
   it("带哈希的构建产物长期缓存，页面本身不缓存", async () => {
     const { deps } = makeDeps();
     const asset = await handleDashboard(

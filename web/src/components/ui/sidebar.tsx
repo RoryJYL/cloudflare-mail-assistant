@@ -111,7 +111,9 @@ export function SidebarProvider({
   children,
   ...props
 }: SidebarProviderProps) {
-  const [isMobile, setIsMobile] = React.useState(false)
+  const [isMobile, setIsMobile] = React.useState(
+    () => !contained && typeof window !== 'undefined' && window.matchMedia(MOBILE_MEDIA_QUERY).matches,
+  )
   const [open, changeOpen] = useControllableState(openProp, defaultOpen, onOpenChange)
   const [openMobile, changeOpenMobile] = useControllableState(openMobileProp, false, onOpenMobileChange)
 

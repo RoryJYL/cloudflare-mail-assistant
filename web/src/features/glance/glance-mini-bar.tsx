@@ -12,6 +12,15 @@ export function GlanceMiniBar() {
   const glance = useGlance();
 
   const data = glance.data;
+  if (glance.isPending) {
+    return (
+      <div aria-hidden="true" className="invisible px-3.5 py-2 max-md:px-2.5 max-md:py-1">
+        <Button type="button" size="sm" disabled>
+          {t("glance.openFull")}
+        </Button>
+      </div>
+    );
+  }
   if (!data?.config.enabled) return null;
 
   const openTodos = data.todos.filter((item) => item.status === "open").length;

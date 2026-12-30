@@ -7,6 +7,37 @@ export const en: TranslationDict = {
     accessProtected: "Protected by Access",
     accessTooltip: "Protected by Cloudflare Access",
   },
+  pwa: {
+    install: "Install app",
+    guide: "How to install the app",
+    intro: "Open your inbox from your home screen. Reading mail requires a connection.",
+    apple: "On iPhone or iPad, open your inbox in Safari, tap Share and choose Add to Home Screen.",
+    android: "On Android, open the Chrome menu and choose Add to Home screen or Install app.",
+    desktop:
+      "On a computer, use the install icon in the Chrome or Edge address bar. In Safari on Mac, choose File → Add to Dock.",
+    offline: "Offline. Mail will sync when you reconnect.",
+    composeOffline:
+      "You can keep editing offline. Keep this window open and reconnect to save or send.",
+    newVersion: "An update is available",
+    update: "Update",
+    later: "Update later",
+    saveFirst: "Save or discard changes before updating.",
+    signIn: "Sign in",
+    accountChanged: "The signed-in account changed. Save or discard your work to reload.",
+  },
+  errors: {
+    network: "Can’t reach the mailbox. Check your connection and try again.",
+    offline: "You’re offline. Try again when you reconnect.",
+    timeout: "The mailbox took too long to respond. Try again.",
+    busy: "Too many requests. Wait a moment and try again.",
+    unavailable: "The mailbox is temporarily unavailable ({{status}}). Try again later.",
+    request: "Request failed ({{status}})",
+    session: {
+      redirecting: "Your session expired. Signing in again…",
+      held: "Your session expired. Sign in and come back. Your work stays here.",
+      denied: "You don’t have access. Sign in again.",
+    },
+  },
   nav: {
     draftCount: "Drafts: {{count}}",
     todoCount: "Open tasks: {{count}}",
@@ -637,7 +668,7 @@ export const en: TranslationDict = {
         "The sender {{address}} requested replies at a different address. Check the To field.",
       subjectLimit: "Shorten the subject to 300 characters or fewer.",
       htmlHint:
-        "This draft includes HTML. Saving or sending edited body text replaces the HTML version with plain text.",
+        "This draft includes HTML. Edited body text isn’t saved automatically. Saving or sending it replaces the HTML version with plain text.",
       fileCount: "Choose up to 20 attachments per message.",
       fileEmpty: "The selection includes an empty file. Choose non-empty files.",
       fileSize: "Choose files totaling 10 MB or less, including existing attachments.",
@@ -658,6 +689,8 @@ export const en: TranslationDict = {
       tooMany: "Enter up to 50 addresses per recipient field.",
       discardDescription:
         "Unsaved changes to recipients, subject, message and attachments will be lost.",
+      discardSavedDescription:
+        "Changes since the last save will be lost. The saved draft stays in Drafts.",
       discardTitle: "Discard unsaved changes?",
       discard: "Discard changes",
       keepEditing: "Keep editing",
@@ -678,10 +711,13 @@ export const en: TranslationDict = {
       sendBtn: "Send",
       sendingBtn: "Sending…",
       draftSavedToast: "Draft saved",
+      autosaveFailed: "Not saved automatically yet. Keep this window open.",
       draftSaveFailedToast: "Failed to save draft: {{message}}",
       deleteDraftFailedToast: "Failed to delete draft: {{message}}",
       sentToast: "Message sent",
       sendFailedToast: "Send failed: {{message}}",
+      sendUncertain:
+        "Couldn’t confirm whether this was sent. Retrying won’t send it twice. Before editing, check Sent.",
       invalidRecipient:
         "Check each recipient address. Separate addresses with commas or semicolons.",
       subjectRequired: "Please enter a subject",

@@ -136,7 +136,7 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
         </div>
         <nav
           aria-label={t("mailbox.viewsAria")}
-          className="hidden max-w-full flex-wrap items-center gap-x-4 gap-y-1 lg:@min-[780px]/filters:flex @min-[1160px]/filters:gap-x-6"
+          className="hidden max-w-full flex-wrap items-center gap-x-4 gap-y-1 lg:@min-[780px]/filters:flex @max-[1060px]/filters:basis-full @min-[1160px]/filters:gap-x-6"
         >
           {INBOUND_MAILBOX_VIEWS.map((v) => {
             const active = filters.view === v;
@@ -149,7 +149,7 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
                 aria-pressed={active}
                 aria-label={
                   badge && v !== "snoozed"
-                    ? `${t(`mailbox.views.${v}`)} · ${t("mailbox.unreadCount", { count: badge })}`
+                    ? `${t(`mailbox.views.${v}`)} ${t("mailbox.unreadCount", { count: badge })}`
                     : undefined
                 }
                 onClick={() => !active && onChange({ view: v })}
@@ -162,7 +162,7 @@ export function MessageFilters({ filters, counts, onChange, search }: MessageFil
                 )}
               >
                 <Icon size={17} weight={active ? "fill" : "regular"} aria-hidden="true" />
-                <span>{t(`mailbox.views.${v}`)}</span>
+                <span>{t(`mailbox.views.${v}`)}</span>{" "}
                 {badge > 0 && (
                   <CountBadge
                     hue="neutral"

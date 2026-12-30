@@ -669,6 +669,18 @@ describe("External App API (/api/v1) & Architecture Hardening", () => {
     expect(draftRes?.status).toBe(201);
     const draft = (await draftRes?.json()) as { id: string };
 
+    const reserved = JSON.stringify({ id: crypto.randomUUID(), subject: "重复请求" });
+    const createReserved = () =>
+      app.call("/api/v1/drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: reserved,
+      });
+    expect((await createReserved())?.status).toBe(201);
+    const repeated = await createReserved();
+    expect(repeated?.status).toBe(200);
+    expect(await repeated?.json()).toMatchObject(JSON.parse(reserved));
+
     const send1 = await app.call(`/api/v1/drafts/${draft.id}/send`, {
       method: "POST",
       headers: { "Idempotency-Key": "idem-draft-1" },

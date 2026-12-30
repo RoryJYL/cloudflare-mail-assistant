@@ -1,26 +1,14 @@
 import { useCallback } from "react";
-import { useMailboxState } from "@/lib/url-state";
+import { useMailboxState, useReader } from "@/lib/url-state";
 import { useCompose } from "./compose-context";
-import { MessageDetail } from "./message-detail";
+import { MessageDetail } from "./lazy-message-detail";
 import { MessagesSection } from "./messages-section";
 
 export function MessagesPage() {
   const [state, setState] = useMailboxState();
+  const [openDetail, closeDetail] = useReader();
   const { openCompose } = useCompose();
   const { id, ...filters } = state;
-
-  const openDetail = useCallback(
-    (messageId: string) =>
-      setState(
-        { id: messageId },
-        { replace: Boolean(new URLSearchParams(window.location.search).get("id")) },
-      ),
-    [setState],
-  );
-  const closeDetail = useCallback(() => {
-    if (new URLSearchParams(window.location.search).get("id"))
-      setState({ id: "" }, { replace: true });
-  }, [setState]);
 
   const handleDeleted = useCallback(
     (deletedIds: string[]) => {

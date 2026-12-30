@@ -11,9 +11,9 @@ import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmente
 import { Tile } from "@/components/ui/tile";
 import { useToast } from "@/components/ui/toast";
 import { useCompose } from "@/features/messages/compose-context";
-import { MessageDetail } from "@/features/messages/message-detail";
+import { MessageDetail } from "@/features/messages/lazy-message-detail";
 import { useDateFormat } from "@/lib/format";
-import { navigate, PAGE_PATH } from "@/lib/url-state";
+import { navigate, PAGE_PATH, useBackDismiss } from "@/lib/url-state";
 import { formatGlanceRange } from "./format-range";
 import { GlanceReportList } from "./glance-report-list";
 import { GlanceSummaryBanner } from "./glance-summary-banner";
@@ -32,6 +32,10 @@ export function GlancePage() {
   const { openCompose } = useCompose();
 
   const [selectedMessageId, setSelectedMessageId] = useState("");
+  useBackDismiss(selectedMessageId !== "", () => {
+    setSelectedMessageId("");
+    return true;
+  });
   const [mobileTab, setMobileTab] = useState<MobileTab>(() =>
     new URLSearchParams(window.location.search).get("panel") === "todos" ? "todos" : "report",
   );

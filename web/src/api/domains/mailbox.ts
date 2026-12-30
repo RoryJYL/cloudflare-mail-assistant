@@ -131,6 +131,17 @@ export interface SaveDraftPayload {
   attachmentIds?: string[];
 }
 
+interface CreateDraftInput extends SaveDraftPayload {
+  id: string;
+  keepalive: boolean;
+}
+
+interface UpdateDraftInput {
+  id: string;
+  payload: SaveDraftPayload;
+  keepalive: boolean;
+}
+
 export interface SendMailPayload {
   to: MailAddress[];
   cc?: MailAddress[];
@@ -224,10 +235,11 @@ export const mailboxApi = {
   listDrafts: (signal?: AbortSignal) =>
     http.get<{ items: DraftRecord[] }>("/mailbox/drafts", { signal }),
 
-  createDraft: (body: SaveDraftPayload) => http.post<DraftRecord>("/mailbox/drafts", body),
+  createDraft: ({ keepalive, ...body }: CreateDraftInput) =>
+    http.post<DraftRecord>("/mailbox/drafts", body, { keepalive }),
 
-  updateDraft: (id: string, body: SaveDraftPayload) =>
-    http.patch<DraftRecord>(`/mailbox/drafts/${encodeURIComponent(id)}`, body),
+  updateDraft: ({ id, payload, keepalive }: UpdateDraftInput) =>
+    http.patch<DraftRecord>(`/mailbox/drafts/${encodeURIComponent(id)}`, payload, { keepalive }),
 
   deleteDraft: (id: string) =>
     http.delete<{ deleted: boolean }>(`/mailbox/drafts/${encodeURIComponent(id)}`),
@@ -409,24 +421,28 @@ export function useDrafts(enabled = true) {
   });
 }
 
+function storeDraft(client: QueryClient, draft: DraftRecord) {
+  client.setQueryData<{ items: DraftRecord[] }>(
+    mailboxKeys.drafts(),
+    (current) =>
+      current && { items: [draft, ...current.items.filter((item) => item.id !== draft.id)] },
+  );
+  void client.invalidateQueries({ queryKey: mailboxKeys.drafts() });
+}
+
 export function useCreateDraft() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (payload: SaveDraftPayload) => mailboxApi.createDraft(payload),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: mailboxKeys.drafts() });
-    },
+    mutationFn: (input: CreateDraftInput) => mailboxApi.createDraft(input),
+    onSuccess: (draft) => storeDraft(client, draft),
   });
 }
 
 export function useUpdateDraft() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: SaveDraftPayload }) =>
-      mailboxApi.updateDraft(id, payload),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: mailboxKeys.drafts() });
-    },
+    mutationFn: (input: UpdateDraftInput) => mailboxApi.updateDraft(input),
+    onSuccess: (draft) => storeDraft(client, draft),
   });
 }
 

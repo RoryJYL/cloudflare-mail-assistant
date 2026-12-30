@@ -17,6 +17,8 @@ export const authQueries = {
       queryKey: authKeys.me(),
       queryFn: ({ signal }) => authApi.me(signal),
       staleTime: Number.POSITIVE_INFINITY,
+      refetchOnWindowFocus: "always",
+      refetchOnReconnect: "always",
       retry: false,
     }),
 };

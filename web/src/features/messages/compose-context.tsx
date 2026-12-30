@@ -5,11 +5,13 @@ import {
   Suspense,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { ComposeLoadFailure } from "@/components/load-failure";
+import { PAGE_PATH, replaceSearch, useSearch } from "@/lib/url-state";
 import type { ComposeSeed } from "./compose-dialog";
 
 const ComposeDialog = lazy(() =>
@@ -32,6 +34,14 @@ export function ComposeProvider({ children }: { children: ReactNode }) {
     // A late AI draft must never replace a message already being edited.
     setSeed((current) => current ?? nextSeed);
   }, []);
+
+  const search = useSearch();
+  useEffect(() => {
+    if (window.location.pathname !== PAGE_PATH.messages) return;
+    if (new URLSearchParams(search).get("compose") !== "1") return;
+    replaceSearch((params) => params.delete("compose"));
+    openCompose();
+  }, [search, openCompose]);
 
   const value = useMemo(() => ({ openCompose }), [openCompose]);
 

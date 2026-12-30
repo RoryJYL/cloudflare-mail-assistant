@@ -49,11 +49,14 @@ const APP_PAGES = new Set([
   `${BASE}/settings`,
 ]);
 
+const LAUNCH_INBOX = `${BASE}/api/mailbox/messages?view=focus&direction=inbound`;
 const HASHED_ASSET = /^\/dashboard\/assets\/[^/]+-[\w-]{8,}\.(?:js|css|woff2?|svg|png)$/;
+const REVALIDATED_ASSET =
+  /^\/dashboard\/(?:sw\.js|theme-init\.js|manifest\.webmanifest|favicon\.svg|apple-touch-icon\.png|offline\/(?:retry\.js)?|icons\/[\w-]+\.png)$/;
 
 // Base UI 浮层定位依赖内联样式；脚本严格限制同源；图片允许 https 以支持用户手动放行的邮件配图
 const APP_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'";
+  "default-src 'self'; script-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'";
 
 const READ_METHODS = new Set(["GET", "HEAD"]);
 const WRITE_METHODS = new Set(["POST", "PUT", "DELETE"]);
@@ -140,8 +143,15 @@ export async function handleDashboard(
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) out.headers.set(k, v);
   out.headers.set("Content-Security-Policy", APP_CSP);
-  if (res.ok && HASHED_ASSET.test(path)) {
-    out.headers.set("Cache-Control", "private, max-age=31536000, immutable");
+  if (res.ok && path === `${BASE}/messages` && !url.search && request.headers.has("Sec-CH-UA")) {
+    out.headers.set("Link", `<${LAUNCH_INBOX}>; rel=preload; as=fetch; crossorigin=anonymous`);
+  }
+  if (res.ok || res.status === 304) {
+    if (HASHED_ASSET.test(path)) {
+      out.headers.set("Cache-Control", "private, max-age=31536000, immutable");
+    } else if (REVALIDATED_ASSET.test(path)) {
+      out.headers.set("Cache-Control", "private, no-cache");
+    }
   }
   return out;
 }

@@ -127,6 +127,7 @@ export const FeedbackSchema = z.object({
 });
 
 export const CreateDraftSchema = z.object({
+  id: z.string().regex(UUID_LIKE).optional(),
   threadId: z.string().trim().max(255).nullable().optional(),
   replyToMessageId: z.string().regex(UUID_LIKE).nullable().optional(),
   forwardOfMessageId: z.string().regex(UUID_LIKE).nullable().optional(),

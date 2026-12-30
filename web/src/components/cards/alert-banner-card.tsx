@@ -1,5 +1,5 @@
 import * as React from 'react'
-import TriangleAlertIcon from 'kubai-icons-react/icons/triangle-alert'
+import { WarningIcon } from '@phosphor-icons/react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { FeatureIcon } from '@/components/ui/feature-icon'
@@ -40,7 +40,7 @@ export function AlertBannerCard({
       tone={tone}
       className={cn('flex-row flex-wrap items-center gap-5 px-7 sm:gap-6', className)}
      data-slot="alert-banner-card" {...props}>
-      <FeatureIcon hue={iconHue} surface="solid" size="2xl">{icon ?? <TriangleAlertIcon />}</FeatureIcon>
+      <FeatureIcon hue={iconHue} surface="solid" size="2xl">{icon ?? <WarningIcon weight="fill" />}</FeatureIcon>
       <span className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5 wrap-anywhere">
         <span className="font-glaze-display text-xl leading-7 font-semibold">
           {title}

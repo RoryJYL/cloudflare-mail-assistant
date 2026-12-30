@@ -50,7 +50,7 @@ AI 速览按优先级汇总未读邮件，并将需要跟进的事项列为待�
 
 图文模式保留邮件的排版和内嵌图片。桌面和手机上均可切换到纯文本，也可单独显示或隐藏外部图片。
 
-在邮件详情中输入回复要求，AI 可结合原文生成回复并存入草稿箱。编辑器支持精简正文、调整语气和中英文翻译。草稿需手动发送。
+在邮件详情中输入回复要求，AI 可结合原文生成回复并存入草稿箱。编辑器支持精简正文、调整语气和中英文翻译。写信停顿或切换到后台时，内容自动保存到草稿箱。草稿需手动发送。
 
 | 邮件原文与附件                                                                                         | 回复编辑器与草稿                                                                        |
 | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
@@ -160,7 +160,7 @@ By default, AI Glance summarizes up to 50 unread messages from the last 24 hours
 
 Formatted view preserves the email’s layout and inline images. On desktop and mobile, you can switch to plain text or choose whether to display external images.
 
-AI can draft a reply based on the original message and written instructions. The editor can shorten the text, adjust its tone, or translate it into English or Chinese. Replies are saved in Drafts and sent only on request.
+AI can draft a reply based on the original message and written instructions. The editor can shorten the text, adjust its tone, or translate it into English or Chinese. Replies are saved in Drafts, automatically when typing pauses or the app goes to the background, and sent only on request.
 
 | Formatted message and attachments                                                                                               | Reply editor and drafts                                                                                 |
 | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |

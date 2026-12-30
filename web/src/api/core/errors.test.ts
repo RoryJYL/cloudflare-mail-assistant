@@ -58,7 +58,7 @@ describe("extractErrorMessage", () => {
   it("uses non-empty body.error and falls back to the status", () => {
     expect(extractErrorMessage({ error: "denied" }, 400)).toBe("denied");
     expect(extractErrorMessage({ error: "" }, 400)).toBe("请求失败（400）");
-    expect(extractErrorMessage(null, 502)).toBe("请求失败（502）");
-    expect(extractErrorMessage("text", 500)).toBe("请求失败（500）");
+    expect(extractErrorMessage(null, 502)).toBe("邮箱服务暂时不可用（502），请稍后重试");
+    expect(extractErrorMessage("text", 500)).toBe("邮箱服务暂时不可用（500），请稍后重试");
   });
 });

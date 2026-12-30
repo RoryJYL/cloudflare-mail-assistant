@@ -1,4 +1,5 @@
 import type { ApiErrorBody, ConflictBody, ValidationBody } from "@server/dashboard/contract";
+import i18n from "@/i18n";
 
 export type ApiErrorCode = "network" | "auth" | "conflict" | "validation" | "http";
 
@@ -55,5 +56,7 @@ export function extractErrorMessage(body: unknown, status: number): string {
     const { error } = body as Partial<ApiErrorBody>;
     if (typeof error === "string" && error) return error;
   }
-  return `请求失败（${status}）`;
+  if (status === 429) return i18n.t("errors.busy");
+  if (status >= 500) return i18n.t("errors.unavailable", { status });
+  return i18n.t("errors.request", { status });
 }

@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/sidebar";
 import { StatusDot } from "@/components/ui/status-dot";
 import { useCompose } from "@/features/messages/compose-context";
-import type { Page } from "@/lib/url-state";
+import { type Page, useBackDismiss } from "@/lib/url-state";
 import { Brand } from "./brand";
 import { LanguageSwitcher } from "./language-switcher";
 import { NavList } from "./nav";
@@ -27,6 +27,11 @@ export function Sidebar({ page }: { page: Page }) {
   useEffect(() => {
     if (!isMobile && openMobile) setOpenMobile(false);
   }, [isMobile, openMobile, setOpenMobile]);
+
+  useBackDismiss(isMobile && openMobile, () => {
+    setOpenMobile(false);
+    return true;
+  });
 
   function handleCompose() {
     setOpenMobile(false);

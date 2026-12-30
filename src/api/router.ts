@@ -623,6 +623,8 @@ async function dispatch(
   if (route === "/drafts" && method === "POST") {
     requireScope(principal, "mail:write");
     const body = parseOrThrow(CreateDraftSchema, readJson(request, bodyBytes));
+    const existing = body.id ? await deps.drafts.get(body.id) : null;
+    if (existing) return apiJson(existing);
     const attachments = body.attachmentIds
       ? await resolveDraftAttachments(body.attachmentIds, deps)
       : undefined;

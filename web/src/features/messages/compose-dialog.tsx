@@ -7,16 +7,9 @@ import {
   X,
 } from "@phosphor-icons/react";
 import type { DraftAttachment, DraftRecord, MailAddress } from "@server/domain/types";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  useAiPolishDraft,
-  useCreateDraft,
-  useSendDraft,
-  useSendMail,
-  useUpdateDraft,
-  useUploadAttachment,
-} from "@/api";
+import { ApiError, useAiPolishDraft, useSendDraft, useSendMail, useUploadAttachment } from "@/api";
 import { AlertDialog, Dialog } from "@/components/dialogs";
 import { InputPreview } from "@/components/input-preview";
 import { Button } from "@/components/ui/button";
@@ -24,8 +17,14 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
+import { SessionNotice } from "@/features/shell/session-notice";
+import { useAppStatus } from "@/lib/pwa";
+import { isSessionExpired, useSessionExpired } from "@/lib/session";
+import { useOpenEditor, useUnsavedWork } from "@/lib/unsaved-work";
+import { useBackDismiss } from "@/lib/url-state";
 import { attachmentSize, checkFiles, MAX_SUBJECT } from "./mail-content";
 import { formatAddressList, parseAddressList } from "./recipients";
+import { hasContent, useDraftSaver } from "./use-draft-saver";
 
 export interface ComposeSeed {
   originalSender?: string;
@@ -51,6 +50,8 @@ export function ComposeDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const { offline } = useAppStatus();
+  const expired = useSessionExpired();
   const toast = useToast();
   const formId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -61,14 +62,11 @@ export function ComposeDialog({
   const toRef = useRef<HTMLInputElement>(null);
   const subjectRef = useRef<HTMLInputElement>(null);
 
-  const createDraft = useCreateDraft();
-  const updateDraft = useUpdateDraft();
   const polishDraft = useAiPolishDraft();
   const sendDraft = useSendDraft();
   const sendMail = useSendMail();
   const uploadAtt = useUploadAttachment();
 
-  const [draftId, setDraftId] = useState<string | null>(null);
   const [replyToId, setReplyToId] = useState<string | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [toInput, setToInput] = useState("");
@@ -87,14 +85,8 @@ export function ComposeDialog({
     null,
   );
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const [saved, setSaved] = useState<{
-    to: string;
-    cc: string;
-    bcc: string;
-    title: string;
-    body: string;
-    files: DraftAttachment[];
-  } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const attempt = useRef<{ key: string; draftId: string | null } | null>(null);
   const [ccError, setCcError] = useState<string | null>(null);
   const [toError, setToError] = useState<string | null>(null);
   const [subjectError, setSubjectError] = useState<string | null>(null);
@@ -104,38 +96,35 @@ export function ComposeDialog({
   } | null>(null);
   const [idemKey, setIdemKey] = useState(() => crypto.randomUUID());
 
-  const snapshot = () => ({
-    to: toInput,
-    cc: ccInput,
-    bcc: bccInput,
-    title: subject,
-    body: textBody,
-    files: attachments,
+  const working =
+    submitting || polishDraft.isPending || Boolean(uploadProgress) || uploadAtt.isPending;
+  const fields = useMemo(
+    () => ({
+      to: toInput,
+      cc: ccInput,
+      bcc: bccInput,
+      title: subject,
+      body: textBody,
+      files: attachments,
+    }),
+    [toInput, ccInput, bccInput, subject, textBody, attachments],
+  );
+  const saver = useDraftSaver({
+    fields,
+    threadId,
+    replyToMessageId: replyToId,
+    reviewing: undoSnapshot !== null,
+    paused: working || offline,
   });
-  const dirty =
-    open &&
-    saved !== null &&
-    (saved.to !== toInput ||
-      saved.cc !== ccInput ||
-      saved.bcc !== bccInput ||
-      saved.title !== subject ||
-      saved.body !== textBody ||
-      saved.files.length !== attachments.length ||
-      saved.files.some((file, index) => file.id !== attachments[index]?.id));
-  useEffect(() => {
-    if (!dirty) return;
-    function warn(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  const { draftId, dirty } = saver;
+  const busy = working || saver.saving;
+  useUnsavedWork(dirty || failedFiles.length > 0);
+  useOpenEditor(draftId !== null);
+  const resetSaver = useEffectEvent(saver.reset);
 
   useEffect(() => {
     if (!open) return;
     const d = seed?.draft;
-    setDraftId(d?.id ?? null);
     setReplyToId(d?.replyToMessageId ?? seed?.replyToMessageId ?? null);
     setThreadId(d?.threadId ?? seed?.threadId ?? null);
     const initialTo = formatAddressList(d?.to ?? seed?.to);
@@ -144,14 +133,18 @@ export function ComposeDialog({
     setBccInput(initialBcc);
     setShowBcc(Boolean(initialBcc));
     setBccError(null);
-    setSaved({
-      bcc: initialBcc,
-      to: initialTo,
-      cc: initialCc,
-      title: d?.subject ?? seed?.subject ?? "",
-      body: d?.textBody ?? seed?.textBody ?? "",
-      files: d?.attachments ?? [],
-    });
+    resetSaver(
+      d?.id ?? null,
+      {
+        to: initialTo,
+        cc: initialCc,
+        bcc: initialBcc,
+        title: d?.subject ?? seed?.subject ?? "",
+        body: d?.textBody ?? seed?.textBody ?? "",
+        files: d?.attachments ?? [],
+      },
+      Boolean(d?.htmlBody),
+    );
     setConfirmDiscard(false);
     setCcError(null);
     setToInput(initialTo);
@@ -173,48 +166,9 @@ export function ComposeDialog({
     setDialogNotice(null);
   };
 
-  const busy =
-    createDraft.isPending ||
-    updateDraft.isPending ||
-    polishDraft.isPending ||
-    sendDraft.isPending ||
-    sendMail.isPending ||
-    Boolean(uploadProgress) ||
-    uploadAtt.isPending;
-
-  const sending = sendDraft.isPending || sendMail.isPending;
-  const canSave = draftId
-    ? dirty
-    : Boolean(
-        toInput.trim() ||
-          ccInput.trim() ||
-          bccInput.trim() ||
-          subject.trim() ||
-          textBody.trim() ||
-          attachments.length,
-      );
-  const savingDraft = createDraft.isPending || updateDraft.isPending;
-
-  const [richDraft, setRichDraft] = useState(Boolean(seed?.draft?.htmlBody));
-  const replacingHtml = richDraft && textBody !== seed?.draft?.textBody;
+  const canSave = draftId ? dirty : hasContent(fields);
   const subjectTooLong = subject.trim().length > MAX_SUBJECT;
   const subjectIssue = subjectTooLong ? t("mailbox.compose.subjectLimit") : subjectError;
-
-  function buildDraftPayload() {
-    const parsedTo = parseAddressList(toInput);
-    const parsedCc = parseAddressList(ccInput);
-    return {
-      threadId,
-      replyToMessageId: replyToId,
-      to: parsedTo.valid,
-      cc: parsedCc.valid,
-      bcc: parseAddressList(bccInput).valid,
-      ...(replacingHtml ? { htmlBody: null } : {}),
-      subject: subject.trim(),
-      textBody,
-      attachmentIds: attachments.map((a) => a.id),
-    };
-  }
 
   function addressError(parsed: ReturnType<typeof parseAddressList>, cc = false) {
     if (parsed.tooMany) return t("mailbox.compose.tooMany");
@@ -244,43 +198,36 @@ export function ComposeDialog({
     return !invalidTo && !cc.invalid && !bcc.invalid && !subjectTooLong;
   }
 
-  // Throws RecipientFormatError instead of saving: persisting only the valid
-  // subset would silently drop what the user typed.
   async function ensureDraftSaved(): Promise<string> {
     if (!checkRecipientsFormat()) throw new RecipientFormatError();
-    const payload = buildDraftPayload();
-    if (draftId) {
-      const updated = await updateDraft.mutateAsync({ id: draftId, payload });
-      if (replacingHtml) setRichDraft(false);
-      setSaved(snapshot());
-      return updated.id;
-    }
-    const created = await createDraft.mutateAsync(payload);
-    setSaved(snapshot());
-    setDraftId(created.id);
-    return created.id;
+    return saver.save();
+  }
+
+  function reportFailure(err: unknown, message: string) {
+    if (err instanceof RecipientFormatError) return;
+    if (err instanceof ApiError && err.code === "auth" && isSessionExpired()) return;
+    setDialogNotice({ kind: "error", message });
   }
 
   async function handleSaveDraft() {
-    if (!canSave || busy || failedFiles.length) return;
+    if (offline || !canSave || busy || failedFiles.length) return;
     setDialogNotice(null);
     try {
       await ensureDraftSaved();
       setDialogNotice({ kind: "success", message: t("mailbox.compose.draftSavedToast") });
     } catch (err) {
-      if (err instanceof RecipientFormatError) return;
-      setDialogNotice({
-        kind: "error",
-        message: t("mailbox.compose.draftSaveFailedToast", {
+      reportFailure(
+        err,
+        t("mailbox.compose.draftSaveFailedToast", {
           message: err instanceof Error ? err.message : String(err),
         }),
-      });
+      );
     }
   }
 
   async function handlePolish(instructionOverride?: string) {
     const instr = (instructionOverride ?? polishInstruction).trim();
-    if (busy || !instr || failedFiles.length) return;
+    if (offline || busy || !instr || failedFiles.length) return;
     setDialogNotice(null);
     try {
       const prev = { subject, textBody };
@@ -302,18 +249,17 @@ export function ComposeDialog({
       resetIdempotency();
       setDialogNotice({ kind: "success", message: t("mailbox.compose.polishedToast") });
     } catch (err) {
-      if (err instanceof RecipientFormatError) return;
-      setDialogNotice({
-        kind: "error",
-        message: t("mailbox.compose.polishFailedToast", {
+      reportFailure(
+        err,
+        t("mailbox.compose.polishFailedToast", {
           message: err instanceof Error ? err.message : String(err),
         }),
-      });
+      );
     }
   }
 
   async function addFiles(files: File[]) {
-    if (!files.length || busy) return;
+    if (offline || !files.length || busy) return;
     setDialogNotice(null);
     const issue = checkFiles(attachments, files);
     if (issue) {
@@ -352,7 +298,7 @@ export function ComposeDialog({
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setDialogNotice(null);
-    if (busy || failedFiles.length || !checkRecipientsFormat(true)) return;
+    if (offline || busy || failedFiles.length || !checkRecipientsFormat(true)) return;
     const parsedTo = parseAddressList(toInput);
     const parsedCc = parseAddressList(ccInput);
     if (!subject.trim()) {
@@ -361,10 +307,15 @@ export function ComposeDialog({
       return;
     }
 
+    let submitted = false;
+    setSubmitting(true);
     try {
-      if (draftId) {
-        if (dirty) await ensureDraftSaved();
-        await sendDraft.mutateAsync({ draftId, idempotencyKey: idemKey });
+      const previous = attempt.current?.key === idemKey ? attempt.current : null;
+      const target = previous ? previous.draftId : await saver.saveStarted();
+      attempt.current = { key: idemKey, draftId: target };
+      submitted = true;
+      if (target) {
+        await sendDraft.mutateAsync({ draftId: target, idempotencyKey: idemKey });
       } else {
         await sendMail.mutateAsync({
           to: parsedTo.valid,
@@ -376,18 +327,39 @@ export function ComposeDialog({
           ...(attachments.length ? { attachmentIds: attachments.map((a) => a.id) } : {}),
           idempotencyKey: idemKey,
         });
+        void saver.remove();
       }
       onOpenChange(false);
       toast({ title: t("mailbox.compose.sentToast"), status: "normal" });
     } catch (err) {
-      setDialogNotice({
-        kind: "error",
-        message: t("mailbox.compose.sendFailedToast", {
-          message: err instanceof Error ? err.message : String(err),
-        }),
-      });
+      const uncertain =
+        submitted &&
+        err instanceof ApiError &&
+        (err.code === "network" || (err.body === null && Math.floor(err.status / 100) !== 4));
+      reportFailure(
+        err,
+        uncertain
+          ? t("mailbox.compose.sendUncertain")
+          : t("mailbox.compose.sendFailedToast", {
+              message: err instanceof Error ? err.message : String(err),
+            }),
+      );
+    } finally {
+      setSubmitting(false);
     }
   }
+
+  function requestClose(): boolean {
+    if (busy) return false;
+    if (dirty) {
+      setConfirmDiscard(true);
+      return false;
+    }
+    onOpenChange(false);
+    if (saver.automatic) toast({ title: t("mailbox.compose.draftSavedToast"), status: "normal" });
+    return true;
+  }
+  useBackDismiss(open, requestClose);
 
   const isReply = Boolean(seed?.replyToMessageId || seed?.draft?.replyToMessageId);
   const initialFocus = !(seed?.draft?.to.length || seed?.to?.length)
@@ -400,12 +372,8 @@ export function ComposeDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next && busy) return;
-        if (!next && dirty) {
-          setConfirmDiscard(true);
-          return;
-        }
-        onOpenChange(next);
+        if (next) onOpenChange(true);
+        else requestClose();
       }}
       title={
         seed?.draft
@@ -417,6 +385,16 @@ export function ComposeDialog({
       maxWidth="640px"
       footer={
         <div className="flex w-full min-w-0 flex-col gap-2">
+          {offline && (
+            <p role="status" className="m-0 text-xs text-glaze-muted">
+              {t("pwa.composeOffline")}
+            </p>
+          )}
+          {expired && !offline && (
+            <div className="rounded-inner bg-glaze-active-bg px-3.5 pt-2 text-[13px] font-medium text-glaze-active-fg">
+              <SessionNotice role="alert" />
+            </div>
+          )}
           {uploadProgress && (
             <p role="status" className="m-0 truncate text-xs text-glaze-muted">
               {uploadProgress}
@@ -435,7 +413,7 @@ export function ComposeDialog({
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={busy}
+                disabled={offline || busy}
                 onClick={() => void addFiles(failedFiles)}
               >
                 {t("common.retry")}
@@ -444,6 +422,11 @@ export function ComposeDialog({
                 {t("mailbox.compose.skipFiles")}
               </Button>
             </div>
+          )}
+          {saver.failed && !expired && !offline && !dialogNotice && (
+            <p role="status" className="m-0 text-xs text-glaze-muted">
+              {t("mailbox.compose.autosaveFailed")}
+            </p>
           )}
           {dialogNotice && (
             <p
@@ -479,7 +462,7 @@ export function ComposeDialog({
                 aria-description={t("mailbox.compose.fileHint")}
                 title={t("mailbox.compose.fileHint")}
                 className="shrink-0 max-sm:size-10 max-sm:p-0"
-                disabled={busy || !!failedFiles.length}
+                disabled={offline || busy || !!failedFiles.length}
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Paperclip size={17} weight="bold" aria-hidden="true" />
@@ -498,11 +481,11 @@ export function ComposeDialog({
               <Button
                 type="button"
                 variant="secondary"
-                disabled={busy || !!failedFiles.length || !canSave}
+                disabled={offline || busy || !!failedFiles.length || !canSave}
                 onClick={() => void handleSaveDraft()}
               >
                 <FloppyDisk size={15} weight="bold" aria-hidden="true" />
-                {savingDraft
+                {saver.saving && !submitting
                   ? t("mailbox.compose.savingDraftBtn")
                   : draftId
                     ? dirty
@@ -514,10 +497,10 @@ export function ComposeDialog({
                 type="submit"
                 form={formId}
                 variant="primary"
-                disabled={busy || !!failedFiles.length}
+                disabled={offline || busy || !!failedFiles.length}
               >
                 <PaperPlaneTilt size={15} weight="fill" aria-hidden="true" />
-                {sending ? t("mailbox.compose.sendingBtn") : t("mailbox.compose.sendBtn")}
+                {submitting ? t("mailbox.compose.sendingBtn") : t("mailbox.compose.sendBtn")}
               </Button>
             </div>
           </div>
@@ -750,7 +733,7 @@ export function ComposeDialog({
 
           <Field>
             <FieldLabel htmlFor={`${formId}-body`}>{t("mailbox.compose.bodyLabel")}</FieldLabel>
-            {richDraft && (
+            {saver.rich && (
               <p className="m-0 text-xs text-glaze-muted">{t("mailbox.compose.htmlHint")}</p>
             )}
             <Textarea
@@ -802,7 +785,7 @@ export function ComposeDialog({
                     <button
                       key={label}
                       type="button"
-                      disabled={busy || !!failedFiles.length || !textBody.trim()}
+                      disabled={offline || busy || !!failedFiles.length || !textBody.trim()}
                       onClick={() => void handlePolish(prompt)}
                       className="cursor-pointer rounded-full bg-glaze-pill px-2.5 py-1 text-[11.5px] font-semibold text-glaze-label transition-colors hover:bg-glaze-active-bg hover:text-glaze-active-fg disabled:cursor-not-allowed disabled:opacity-50"
                     >
@@ -850,7 +833,7 @@ export function ComposeDialog({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  disabled={busy || !!failedFiles.length || !polishInstruction.trim()}
+                  disabled={offline || busy || !!failedFiles.length || !polishInstruction.trim()}
                   onClick={() => void handlePolish()}
                 >
                   <Sparkle size={14} weight="fill" aria-hidden="true" />
@@ -900,11 +883,16 @@ export function ComposeDialog({
         open={confirmDiscard}
         onOpenChange={setConfirmDiscard}
         title={t("mailbox.compose.discardTitle")}
-        description={t("mailbox.compose.discardDescription")}
+        description={t(
+          draftId
+            ? "mailbox.compose.discardSavedDescription"
+            : "mailbox.compose.discardDescription",
+        )}
         cancelLabel={t("mailbox.compose.keepEditing")}
         confirmLabel={t("mailbox.compose.discard")}
         onConfirm={() => {
           setConfirmDiscard(false);
+          void saver.abandon();
           onOpenChange(false);
         }}
       />

@@ -189,7 +189,7 @@ export function MessageTable({
                   key={label}
                   type="button"
                   disabled={selecting}
-                  aria-label={`${t("common.copy")} ${label} · ${value}`}
+                  aria-label={`${t("common.copy")} ${label} ${value}`}
                   title={`${t("common.copy")} ${label}: ${value}`}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -199,7 +199,7 @@ export function MessageTable({
                 >
                   {(isMobile || label !== categoryLabel) && (
                     <span className="shrink-0 font-sans text-[11px] font-medium">{label}</span>
-                  )}
+                  )}{" "}
                   <span className="truncate">{value}</span>
                   <Copy className="shrink-0" size={12} weight="bold" aria-hidden="true" />
                 </button>
