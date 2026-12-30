@@ -6,6 +6,7 @@ import { GlobeIcon } from "@phosphor-icons/react/dist/ssr/Globe";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FootnoteLink } from "./footnote-link.tsx";
 import { Inbox } from "./inbox.tsx";
+import { SafeReading } from "./safe-reading.tsx";
 
 const repository = "https://github.com/starriv/cloudflare-mail-assistant";
 const signatureGuide = `${repository}/blob/main/docs/request-signing.md`;
@@ -81,11 +82,14 @@ export function renderPage(en: boolean) {
     ],
     [
       "shield",
-      en ? "Access control" : "访问控制",
-      en
-        ? "Cloudflare Access controls who can sign in to the dashboard."
-        : "Cloudflare Access 管理工作台的登录权限。",
-      "#zero-trust",
+      en ? "Email security" : "邮箱安全",
+      <span key="security">
+        <a href="#zero-trust">Cloudflare Access</a>
+        {en
+          ? " controls sign-in. A browser sandbox isolates each message."
+          : " 管理登录权限，浏览器沙箱隔离邮件正文。"}
+      </span>,
+      "#safe-reading",
     ],
     [
       "api",
@@ -139,6 +143,11 @@ export function renderPage(en: boolean) {
           "zero-trust",
         ],
         [
+          "When do external images load?",
+          "The dashboard blocks external images automatically in quarantined messages and in mail marked as spam or phishing. For other incoming mail, AI decides whether to load external images. If it can’t decide, they stay hidden. Loading a remote image can tell the sender you opened the email. Hiding it later won’t undo that request.",
+          "external-images",
+        ],
+        [
           "Forwarding to an existing inbox",
           "By default, the verified address receives a summary of each priority message with the original attached as an .eml file. Large originals arrive separately. Other options include forwarding only the original or sending the summary and original separately.",
         ],
@@ -164,6 +173,11 @@ export function renderPage(en: boolean) {
           "工作台访问权限",
           "Cloudflare Access 控制 /dashboard 及其子路径的访问权限，Worker 对每次请求进行验证。配置团队域名和应用受众标识（AUD）后，工作台才会开放。",
           "zero-trust",
+        ],
+        [
+          "什么时候会加载外部图片？",
+          "工作台不会自动加载已拦截邮件、垃圾邮件和钓鱼邮件中的外部图片。其他来信由 AI 判断，判断失败时保持隐藏。加载外部图片可能让发件人知道你打开了邮件，之后隐藏图片也无法撤回已经发出的请求。",
+          "external-images",
         ],
         [
           "重点邮件转发",
@@ -248,6 +262,7 @@ export function renderPage(en: boolean) {
           ))}
         </section>
         <Inbox en={en} />
+        <SafeReading en={en} />
         <section className="wrap setup" id="deploy">
           <h2>
             {en ? "Mailbox " : "邮箱"}

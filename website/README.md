@@ -10,7 +10,7 @@
 | `npm run build:site`   | 生成 `website/dist`          |
 | `npm run preview:site` | 本地预览上次构建             |
 
-Vite 构建时用 React 渲染 `src/page.tsx` 和 `src/inbox.tsx`，浏览器只加载 `src/main.ts` 中的功能详情跳转、示例邮件切换、模拟推送和验证码复制逻辑。两种语言的页面元信息在对应的 `index.html` 中维护。示例邮件全部为虚构数据，不请求邮箱、Telegram 或模型服务。
+Vite 构建时用 React 渲染 `src/page.tsx`、`src/inbox.tsx` 和 `src/safe-reading.tsx`，浏览器只加载 `src/main.ts` 中的功能详情跳转、示例邮件切换、模拟推送和验证码复制逻辑。两种语言的页面元信息在对应的 `index.html` 中维护。示例邮件全部为虚构数据，不请求邮箱、Telegram 或模型服务。安全阅读示例使用站内插画和原生 `<details>` 演示外部图片开关，不会联系第三方图片服务器。
 
 ## 自动发布
 
