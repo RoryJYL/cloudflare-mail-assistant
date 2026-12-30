@@ -156,7 +156,6 @@ export const zhTW: TranslationDict = {
     colCategory: "分類",
     colOutcome: "處理方式",
     colTime: "時間",
-    reviewedBadge: "已複核",
     dmarcWarn: "DMARC 驗證未通過",
     recent: "最近 {{range}}",
     removeScope: "移除篩選 · {{label}}",

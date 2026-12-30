@@ -157,7 +157,6 @@ export const en: TranslationDict = {
     colCategory: "Category",
     colOutcome: "Outcome",
     colTime: "Received",
-    reviewedBadge: "Reviewed",
     dmarcWarn: "DMARC check failed",
     recent: "Last {{range}}",
     removeScope: "Remove filter · {{label}}",

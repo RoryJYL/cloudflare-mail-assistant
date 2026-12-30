@@ -154,7 +154,6 @@ export const zhCN = {
     colCategory: "分类",
     colOutcome: "处理方式",
     colTime: "时间",
-    reviewedBadge: "已复核",
     dmarcWarn: "DMARC 验证未通过",
     recent: "最近 {{range}}",
     removeScope: "移除筛选 · {{label}}",

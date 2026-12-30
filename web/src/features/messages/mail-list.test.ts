@@ -104,10 +104,11 @@ describe.each([true, false])("收件分类与处理方式 (mobile=%s)", (isMobil
     view: Filters["view"],
     action: V1MessageSummaryDto["action"],
     outcome: Filters["outcome"] = "",
+    overrides: Partial<V1MessageSummaryDto> = {},
   ) {
     return renderToStaticMarkup(
       createElement(MessageTable, {
-        items: [{ ...mail, action, category: "action_required" }],
+        items: [{ ...mail, action, category: "action_required", ...overrides }],
         filters: { view, category: "", outcome, q: "" },
         hasMore: false,
         selection: makeSelection(isMobile, false),
@@ -118,6 +119,32 @@ describe.each([true, false])("收件分类与处理方式 (mobile=%s)", (isMobil
       }),
     );
   }
+  it("保留发件地址和未读语义，仅在桌面显示发件人头像", () => {
+    const html = render("focus", "forward", "", { fromName: "Alex Chen", isRead: false });
+    expect(html).toContain("Alex Chen");
+    expect(html).toContain(mail.fromAddress);
+    expect(html).toContain('aria-label="未读 · 周报"');
+    expect(html.includes('data-slot="avatar"')).toBe(!isMobile);
+    expect(html).not.toContain("<img");
+  });
+
+  it("保留验证码的复制操作和分类筛选", () => {
+    const html = render("focus", "forward", "", {
+      category: "verification",
+      keyInfo: { verificationCode: "123456" },
+    });
+    expect(html).toContain('aria-label="复制 验证码 · 123456"');
+    expect(html).toContain('aria-label="只看「验证码」"');
+    expect(html.match(/>验证码</g)).toHaveLength(isMobile ? 2 : 1);
+  });
+
+  it("复核状态不占用额外一行，仍显示验证失败提醒", () => {
+    const reviewed = render("focus", "forward", "", { escalated: true });
+    expect(reviewed).toBe(render("focus", "forward"));
+    const failed = render("focus", "forward", "", { escalated: true, dmarc: "fail" });
+    expect(failed).toContain("DMARC 验证未通过");
+    expect(failed).not.toContain("已复核");
+  });
   it("在处理方式固定的视图中保留分类筛选并省略重复结果", () => {
     const focus = render("focus", "forward");
     expect(focus).toContain('aria-label="只看「待处理」"');

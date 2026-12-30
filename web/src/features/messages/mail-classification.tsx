@@ -1,18 +1,51 @@
-import { ShieldWarning } from "@phosphor-icons/react";
+import {
+  Bell,
+  Key,
+  ListChecks,
+  Newspaper,
+  Prohibit,
+  Receipt,
+  ShieldWarning,
+  Tag,
+  UserCircle,
+} from "@phosphor-icons/react";
 import type { Category, StoredAction } from "@server/domain/types";
 import { cn } from "cn";
 import { useTranslation } from "react-i18next";
+import { categoryHue } from "@/lib/labels";
+import { HUE_PALETTES } from "@/lib/tokens";
 
-export function MailCategory({ category }: { category: Category | null }) {
+const CATEGORY_ICONS = {
+  verification: Key,
+  action_required: ListChecks,
+  personal: UserCircle,
+  transaction: Receipt,
+  notification: Bell,
+  newsletter: Newspaper,
+  promotion: Tag,
+  spam: Prohibit,
+  phishing: ShieldWarning,
+} satisfies Record<Category, typeof Key>;
+
+export function MailCategory({
+  category,
+  withIcon = false,
+}: {
+  category: Category | null;
+  withIcon?: boolean;
+}) {
   const { t } = useTranslation();
+  const Icon = category ? CATEGORY_ICONS[category] : Tag;
   return (
     <span
       className={cn(
-        "font-medium text-glaze-label",
+        "inline-flex items-center gap-1.5 font-medium text-glaze-label",
         category === "action_required" && "text-glaze-warn-fg",
         (category === "spam" || category === "phishing") && "text-glaze-danger-fg",
       )}
+      style={withIcon && category ? { color: HUE_PALETTES[categoryHue(category)][700] } : undefined}
     >
+      {withIcon && <Icon size={17} weight="duotone" aria-hidden="true" className="shrink-0" />}
       {t(`domain.categories.${category ?? "unclassified"}`)}
     </span>
   );

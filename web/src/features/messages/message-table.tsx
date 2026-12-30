@@ -3,6 +3,7 @@ import type { V1MessageSummaryDto } from "@server/api/dto";
 import type { Action } from "@server/domain/types";
 import { cn } from "cn";
 import { useTranslation } from "react-i18next";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { HueTag } from "@/components/ui/hue-tag";
 import {
   Table,
@@ -19,6 +20,42 @@ import { MailCategory, MailOutcome } from "./mail-classification";
 
 export const senderOf = (m: { fromName: string | null; fromAddress: string }) =>
   m.fromName ? `${m.fromName} <${m.fromAddress}>` : m.fromAddress;
+
+const SENDER_HUES = ["sky", "peach", "lilac", "mint", "periwinkle", "rose", "aqua"] as const;
+
+// Keep the same sender recognizable across messages without contacting an avatar service.
+function SenderAvatar({
+  address,
+  name,
+  unread,
+}: {
+  address: string;
+  name: string | null;
+  unread: boolean;
+}) {
+  let color = 0;
+  for (const letter of address.toLowerCase()) {
+    color = (color * 31 + letter.charCodeAt(0)) % SENDER_HUES.length;
+  }
+  const label = name?.trim() || address.split("@")[0] || "";
+  const initials =
+    label
+      .match(/\p{L}[\p{L}\p{M}]*|\d+/gu)
+      ?.slice(0, 2)
+      .map((word) => Array.from(word)[0])
+      .join("")
+      .toUpperCase() || "?";
+  return (
+    <span aria-hidden="true" className="relative flex shrink-0">
+      <Avatar hue={SENDER_HUES[color]} className="size-9">
+        <AvatarFallback>{initials}</AvatarFallback>
+      </Avatar>
+      {unread && (
+        <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-glaze-active-icon ring-2 ring-glaze-card" />
+      )}
+    </span>
+  );
+}
 
 const VIEW_ACTION: Partial<Record<MailboxFilters["view"], Action>> = {
   focus: "forward",
@@ -65,15 +102,21 @@ export function MessageTable({
       <TableHeader>
         <TableRow>
           <MailHeading
-            label={t("messages.colMail")}
+            label={isMobile ? t("messages.colMail") : t("messages.detail.from")}
             count={items.length}
             hasMore={hasMore}
             selection={selection}
           />
-          {isMobile && <TableHead scope="col">{t("outbox.colSubject")}</TableHead>}
-          {!isMobile && <TableHead scope="col">{t("messages.colCategory")}</TableHead>}
+          <TableHead scope="col">{t("outbox.colSubject")}</TableHead>
+          {!isMobile && (
+            <TableHead scope="col" data-mail-category="">
+              {t("messages.colCategory")}
+            </TableHead>
+          )}
           {!isMobile && showOutcome && (
-            <TableHead scope="col">{t("messages.colOutcome")}</TableHead>
+            <TableHead scope="col" data-mail-outcome="">
+              {t("messages.colOutcome")}
+            </TableHead>
           )}
           <TableHead scope="col" align="right">
             {t("messages.colTime")}
@@ -91,6 +134,7 @@ export function MessageTable({
         {items.map((m) => {
           const subject = m.subject.trim() || t("common.noSubject");
           const counterparty = senderOf(m);
+          const senderName = m.fromName?.trim();
           const dmarcFailed = m.dmarc === "fail" || m.dmarc === "softfail";
           const unread = !m.isRead;
           const preview =
@@ -107,7 +151,7 @@ export function MessageTable({
           const categoryButton = (
             <button
               type="button"
-              className="inline-flex min-h-8 shrink-0 cursor-pointer items-center rounded-sm text-[12.5px] underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-glaze-accent aria-pressed:underline"
+              className="inline-flex min-h-8 max-w-full cursor-pointer items-center rounded-sm text-left text-[12.5px] underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-glaze-accent aria-pressed:underline"
               disabled={selecting}
               title={categoryAction}
               aria-label={categoryAction}
@@ -117,7 +161,7 @@ export function MessageTable({
                 onCategory(category === categoryValue ? "" : categoryValue);
               }}
             >
-              <MailCategory category={m.category} />
+              <MailCategory category={m.category} withIcon={!isMobile} />
             </button>
           );
 
@@ -129,6 +173,39 @@ export function MessageTable({
           ];
           const showArchived = m.archivedAt && view !== "archived";
           const activeChips = chips.filter((c): c is [string, string] => Boolean(c[1]));
+
+          const extras = (showArchived || dmarcFailed || activeChips.length > 0) && (
+            <div className="flex max-w-full flex-wrap items-center gap-2 font-normal lg:gap-1.5">
+              {showArchived && (
+                <span className="text-xs text-glaze-muted">{t("mailbox.views.archived")}</span>
+              )}
+              {dmarcFailed && (
+                <HueTag hue="coral" size="xs" className="max-w-full whitespace-normal">
+                  {t("messages.dmarcWarn")}
+                </HueTag>
+              )}
+              {activeChips.map(([label, value]) => (
+                <button
+                  key={label}
+                  type="button"
+                  disabled={selecting}
+                  aria-label={`${t("common.copy")} ${label} · ${value}`}
+                  title={`${t("common.copy")} ${label}: ${value}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onCopyValue(label, value);
+                  }}
+                  className="inline-flex min-h-7 max-w-full cursor-pointer items-center gap-1 rounded-full bg-glaze-active-bg px-2.5 py-0.5 font-glaze-mono text-[11.5px] font-semibold text-glaze-active-fg transition-colors hover:brightness-95 focus-visible:ring-2 focus-visible:ring-glaze-accent lg:min-h-6 lg:rounded-lg lg:px-2 lg:text-xs lg:text-glaze-active-icon"
+                >
+                  {(isMobile || label !== categoryLabel) && (
+                    <span className="shrink-0 font-sans text-[11px] font-medium">{label}</span>
+                  )}
+                  <span className="truncate">{value}</span>
+                  <Copy className="shrink-0" size={12} weight="bold" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          );
 
           return (
             <MailRow
@@ -142,12 +219,34 @@ export function MessageTable({
               onToggleStar={onToggleStar}
               onOpen={onOpen}
             >
+              {!isMobile && (
+                <TableCell data-mail-sender="">
+                  <div title={counterparty} className="flex min-w-0 items-center gap-3">
+                    <SenderAvatar name={m.fromName} address={m.fromAddress} unread={unread} />
+                    <div className="mail-sender-info min-w-0">
+                      <div
+                        className={cn(
+                          "truncate text-[14px] text-glaze-ink",
+                          unread ? "font-bold" : "font-medium",
+                        )}
+                      >
+                        <MailMatch text={senderName || m.fromAddress} keyword={keyword} />
+                      </div>
+                      {senderName && senderName !== m.fromAddress && (
+                        <div className="mt-1 truncate text-xs text-glaze-muted">
+                          <MailMatch text={m.fromAddress} keyword={keyword} />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </TableCell>
+              )}
               <th
                 scope="row"
                 className="px-3.5 py-3 text-left font-normal [overflow-wrap:anywhere]"
               >
-                <div className="flex items-center gap-1.5">
-                  {unread && (
+                <div className="flex items-center gap-1.5 lg:w-fit lg:max-w-full lg:flex-wrap lg:gap-x-2.5">
+                  {isMobile && unread && (
                     <span
                       className="h-2 w-2 shrink-0 rounded-full bg-glaze-active-icon"
                       aria-hidden="true"
@@ -167,7 +266,7 @@ export function MessageTable({
                     aria-pressed={selecting ? selection.checkedIds.has(m.id) : undefined}
                     disabled={selecting && selection.pending}
                     className={cn(
-                      "min-h-7 min-w-0 flex-1 cursor-pointer truncate rounded-md text-left text-[14px] transition-colors outline-none hover:text-glaze-active-icon focus-visible:ring-2 focus-visible:ring-glaze-accent",
+                      "min-h-7 min-w-0 flex-1 cursor-pointer truncate rounded-md text-left text-[14px] transition-colors outline-none hover:text-glaze-active-icon focus-visible:ring-2 focus-visible:ring-glaze-accent lg:min-h-6 lg:basis-24 lg:text-[14.5px]",
                       unread ? "font-bold text-glaze-ink" : "font-medium text-glaze-ink/90",
                     )}
                   >
@@ -181,16 +280,8 @@ export function MessageTable({
                       aria-hidden="true"
                     />
                   )}
+                  {!isMobile && extras}
                 </div>
-
-                {!isMobile && (
-                  <div
-                    title={counterparty}
-                    className="mt-0.5 truncate text-[12px] text-glaze-subtle"
-                  >
-                    <MailMatch text={counterparty} keyword={keyword} />
-                  </div>
-                )}
 
                 {isMobile ? (
                   <div className="flex flex-wrap items-center gap-x-4 overflow-clip text-[12.5px] font-normal text-glaze-muted [overflow-clip-margin:4px]">
@@ -213,58 +304,16 @@ export function MessageTable({
                   </div>
                 ) : (
                   preview && (
-                    <p className="m-0 mt-1 line-clamp-1 text-[12.5px] text-glaze-muted">
+                    <p className="m-0 mt-0.5 truncate text-[13px] text-glaze-muted">
                       <MailMatch text={preview} keyword={keyword} />
                     </p>
                   )
                 )}
 
-                {(showArchived || m.escalated || dmarcFailed || activeChips.length > 0) && (
-                  <div className="flex flex-wrap items-center gap-2 font-normal lg:mt-1.5">
-                    {showArchived && (
-                      <span className="text-xs text-glaze-muted">
-                        {t("mailbox.views.archived")}
-                      </span>
-                    )}
-                    {m.escalated && (
-                      <span className="text-xs text-glaze-muted">
-                        {t("messages.reviewedBadge")}
-                      </span>
-                    )}
-                    {dmarcFailed && (
-                      <HueTag hue="coral" size="xs" className="shrink-0">
-                        {t("messages.dmarcWarn")}
-                      </HueTag>
-                    )}
-                    {activeChips.map(([label, value]) => (
-                      <button
-                        key={label}
-                        type="button"
-                        disabled={selecting}
-                        aria-label={`${t("common.copy")} ${label} · ${value}`}
-                        title={`${t("common.copy")} ${label}: ${value}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onCopyValue(label, value);
-                        }}
-                        className="inline-flex min-h-7 max-w-full cursor-pointer items-center gap-1 rounded-full bg-glaze-active-bg px-2.5 py-0.5 font-glaze-mono text-[11.5px] font-semibold text-glaze-active-fg transition-colors hover:brightness-95 focus-visible:ring-2 focus-visible:ring-glaze-accent"
-                      >
-                        <span className="shrink-0 font-sans text-[11px] font-medium text-glaze-active-fg">
-                          {label}
-                        </span>
-                        <span className="truncate">{value}</span>
-                        <Copy size={11} weight="bold" aria-hidden="true" />
-                      </button>
-                    ))}
-                  </div>
-                )}
+                {isMobile && extras}
               </th>
 
-              {!isMobile && (
-                <TableCell data-mail-category="" className="whitespace-nowrap">
-                  {categoryButton}
-                </TableCell>
-              )}
+              {!isMobile && <TableCell data-mail-category="">{categoryButton}</TableCell>}
               {!isMobile && showOutcome && (
                 <TableCell data-mail-outcome="" className="whitespace-nowrap text-[12.5px]">
                   <MailOutcome action={m.action} />

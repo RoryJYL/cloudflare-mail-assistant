@@ -100,6 +100,7 @@ export function MailRow({
   const toggleStar = () => onToggleStar(m.id, !m.isStarred);
   return (
     <TableRow
+      data-unread={!m.isRead || undefined}
       data-state={m.id === selectedId || checked ? "selected" : undefined}
       onClick={(event) => (selecting ? onToggleCheck(m.id, event.shiftKey) : onOpen(m.id))}
       className={cn("group cursor-pointer", selecting && "select-none")}
