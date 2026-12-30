@@ -22,6 +22,7 @@ export interface OutgoingAttachment {
 }
 
 export interface OutgoingMail {
+  idempotencyKey?: string;
   from: MailAddress;
   to: MailAddress | MailAddress[];
   cc?: MailAddress[];

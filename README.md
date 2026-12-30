@@ -92,7 +92,7 @@ AI 速览按优先级汇总未读邮件，并将需要跟进的事项列为待�
 
 部署前需将域名的 DNS 托管在 Cloudflare，启用 **Email Routing**，并验证接收重点邮件的目标邮箱。
 
-Workers Free 仅支持向当前账号已验证的目标地址发信。向其他地址发信或回复需要 Workers Paid，并需为发件域名启用 Email Sending。详见 [Cloudflare 发信限制](https://developers.cloudflare.com/email-service/platform/limits/)。
+默认通过 Cloudflare 发信。Workers Free 只能发给当前账号已验证的目标地址。要向其他地址发信或回复，可选下方的 **Resend**，或升级到 Workers Paid 并为发件域名启用 Email Sending。详见 [Cloudflare 发信限制](https://developers.cloudflare.com/email-service/platform/limits/)。
 
 1. **部署邮箱。** [部署到 Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/starriv/cloudflare-mail-assistant) 或使用 [AI 部署指南](./DEPLOY_WITH_AI.md)。将 `DESTINATION_ADDRESS` 设为已验证的邮箱，`SENDER_ADDRESS` 设为域名发件地址，例如 `hello@example.com`。
 2. **接入来信。** 在 Email Routing 的路由规则中，把一个地址设为「发送到 Worker」，选择 `cloudflare-mail`。先从外部邮箱发一封测试邮件，确认正常后再按需开启 catch-all。
@@ -114,6 +114,19 @@ cp -n wrangler.jsonc wrangler.local.jsonc
 在 `wrangler.local.jsonc` 中填入 D1 返回的 `database_id` 和上面的邮箱、Access 配置，运行 `npm run deploy:local`。此命令使用本地配置，**会迁移远程 D1 并发布 Worker**。
 
 如需 Telegram 推送，运行 `npx wrangler secret put TELEGRAM_BOT_TOKEN -c wrangler.local.jsonc`。先给机器人发一条消息，在「系统设置 → Telegram」查找会话 ID。填入 `TELEGRAM_CHAT_ID` 和工作台地址 `DASHBOARD_URL`，重新部署后开启推送并试发通知。客户端无法显示富消息时，可将 `TELEGRAM_FORMAT` 改为 `classic` 后重新部署。
+
+</details>
+
+<details>
+<summary>可选：用 Resend 对外发信和回复</summary>
+
+网页和 API 主动发送的邮件（包括草稿、回复、收件人信息和附件）会交给 Resend，适用其发送额度。收信、重点摘要和原文转发仍由 Cloudflare 处理，请保留 `MAILER` 绑定。
+
+1. 在 Resend [验证发件域名](https://resend.com/docs/guides/dns/cloudflare)，域名应与 `SENDER_ADDRESS` 一致。只添加发信所需记录，保留 Cloudflare Email Routing 的收信 MX。
+2. 创建仅限该域名的 [Sending access 密钥](https://resend.com/docs/dashboard/api-keys/permissions)。在 Worker 中添加名为 `RESEND_API_KEY` 的 **Secret**，或运行 `npx wrangler secret put RESEND_API_KEY -c wrangler.local.jsonc`。不要将密钥写入配置文件。
+3. 将 Worker 变量 `OUTBOUND_PROVIDER` 设为 `resend` 并重新部署。用命令行部署时修改 `wrangler.local.jsonc` 的 `vars`。改回 `cloudflare` 即可恢复默认通道。发送失败不会自动切换通道。
+
+回复会保留原信的会话头。Resend 的[发送接口](https://resend.com/docs/api-reference/emails/send-email)只返回资源 ID，已发送归档使用本地 Message-ID。对方首次回复你主动发起的邮件时，可能显示为新会话。
 
 </details>
 
@@ -202,7 +215,7 @@ The web app supports English, Simplified Chinese, and Traditional Chinese in lig
 
 Deployment requires a domain with DNS hosted on Cloudflare, **Email Routing** enabled, and a verified destination address for priority mail.
 
-Workers Free restricts sending to verified destination addresses in the same account. Sending or replying to other addresses requires Workers Paid and Email Sending enabled for the domain. See [Cloudflare’s sending limits](https://developers.cloudflare.com/email-service/platform/limits/).
+Cloudflare handles sending by default. Workers Free limits delivery to verified destinations in your account. To email or reply to other addresses, use **Resend** as described below, or enable Email Sending for your domain on Workers Paid. See [Cloudflare’s sending limits](https://developers.cloudflare.com/email-service/platform/limits/).
 
 1. **Deploy the mailbox.** [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/starriv/cloudflare-mail-assistant) or follow the [AI deployment guide](./DEPLOY_WITH_AI.md). Set `DESTINATION_ADDRESS` to your verified inbox and `SENDER_ADDRESS` to an address on your domain, such as `hello@example.com`.
 2. **Route incoming mail.** In Email Routing, set one address to **Send to a Worker** and select `cloudflare-mail`. Send a test message from another account before enabling a catch-all rule.
@@ -224,6 +237,19 @@ cp -n wrangler.jsonc wrangler.local.jsonc
 Enter the D1 `database_id`, email addresses, and Access settings in `wrangler.local.jsonc`. Run `npm run deploy:local`. This uses your local configuration to **migrate the remote D1 database and publish the Worker**.
 
 For Telegram, run `npx wrangler secret put TELEGRAM_BOT_TOKEN -c wrangler.local.jsonc`. Message your bot, then use **Settings → Telegram → Find Chat ID**. Set `TELEGRAM_CHAT_ID` and `DASHBOARD_URL`, redeploy, enable alerts, and send a test alert. If your client cannot display rich messages, set `TELEGRAM_FORMAT` to `classic` and redeploy.
+
+</details>
+
+<details>
+<summary>Optional Resend delivery for outgoing mail and replies</summary>
+
+Resend processes messages sent from the dashboard and API, including drafts you send, replies, recipient details and attachments. Its sending quotas apply. Keep the `MAILER` binding. Cloudflare still handles inbound mail, priority summaries and forwarding.
+
+1. [Verify the domain](https://resend.com/docs/guides/dns/cloudflare) of `SENDER_ADDRESS` in Resend. Add only the sending records and keep the inbound MX records for Cloudflare Email Routing.
+2. Create a [Sending access key](https://resend.com/docs/dashboard/api-keys/permissions) restricted to that domain. Add it as the Worker **secret** `RESEND_API_KEY` or run `npx wrangler secret put RESEND_API_KEY -c wrangler.local.jsonc`. Keep the key out of configuration files.
+3. Set the Worker variable `OUTBOUND_PROVIDER` to `resend` and redeploy. For CLI deployments, edit `vars` in `wrangler.local.jsonc`. Set it back to `cloudflare` to restore the default. Failed sends never switch providers automatically.
+
+Replies include the original threading headers. The Resend [send endpoint](https://resend.com/docs/api-reference/emails/send-email) returns only a resource ID, so the sent copy uses a local Message-ID. The first reply to a conversation you start may appear in a separate thread.
 
 </details>
 

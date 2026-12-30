@@ -138,6 +138,7 @@ npx wrangler r2 bucket lifecycle remove mail-assistant-raw --name expire-raw
    If they already know their `TELEGRAM_CHAT_ID`, set it in `vars.TELEGRAM_CHAT_ID`; otherwise they can discover it via one click in the Web Dashboard **Settings → Find Chat ID** after deployment.
 3. _(Optional)_ If the user provided **Cloudflare Access** details (or wants a custom domain route):
    - Set `DASHBOARD_URL` (e.g. `https://mail.yourdomain.com/dashboard` or `https://cloudflare-mail.<subdomain>.workers.dev/dashboard`), `ACCESS_TEAM_DOMAIN`, and `ACCESS_AUD` in `wrangler.local.jsonc`.
+4. _(Optional)_ For **Resend** delivery of dashboard and API messages, verify the domain of `SENDER_ADDRESS` for sending in Resend. Keep Cloudflare's inbound MX records and `MAILER` binding for routing and summaries. Store a domain-restricted Sending access key via `npx wrangler secret put RESEND_API_KEY -c wrangler.local.jsonc` and set `vars.OUTBOUND_PROVIDER` to `resend`. The default is `cloudflare`.
 
 #### Step 4.5: Validate, Migrate Remote D1 & Deploy Worker
 

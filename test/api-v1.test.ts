@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { D1DashboardRepository } from "../src/adapters/d1-dashboard";
 import { D1PolicyStore } from "../src/adapters/d1-policy-store";
 import { D1MessageStore } from "../src/adapters/d1-store";
@@ -27,6 +27,7 @@ import {
   sha256Base64Url,
 } from "../src/api/request-signing";
 import { handleV1Api, type V1ApiDeps } from "../src/api/router";
+import { createEmailDeps, createV1ApiDeps } from "../src/container";
 import { type DashboardDeps, handleDashboard } from "../src/dashboard/router";
 import { API_SCOPES, type ApiScope, type MessageRecord } from "../src/domain/types";
 import { D1GlanceRepository } from "../src/glance/repository";
@@ -247,7 +248,7 @@ function makeHarness(overrides: { nonces?: NonceStore } = {}) {
         r2.objects.set(key, raw);
       },
     },
-    mailer,
+    outbound: { provider: "cloudflare", mailer },
     ai: new FakeAiAssistant(),
     policy,
     sender: config.sender,
@@ -1080,5 +1081,200 @@ describe("AI 速览接口", () => {
     expect(await deps.attachments.getMany([file.id])).toHaveLength(1);
     await deps.drafts.delete(draft.id);
     expect(await deps.attachments.deleteMany([file.id])).toEqual(["uploads/1"]);
+  });
+});
+
+describe("主动发信通道", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const message = { to: [{ address: "bob@example.com" }], subject: "Re: 提案", textBody: "收到" };
+  const headers = { "Content-Type": "application/json", "Idempotency-Key": "send-1" };
+  const resend = { OUTBOUND_PROVIDER: "resend", RESEND_API_KEY: "test-secret" };
+
+  async function setup(vars: Record<string, string | undefined>) {
+    const h = makeHarness();
+    const send = vi.fn(async () => ({ messageId: "<cf@example.com>" }));
+    const env: Partial<Env> = {
+      DB: h.db,
+      MAILER: { send },
+      DESTINATION_ADDRESS: "you@example.com",
+      SENDER_ADDRESS: "assistant@your-domain.com",
+      ...vars,
+    };
+    h.deps.outbound = (await createV1ApiDeps(env as Env, silentLogger)).outbound;
+    const http = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected fetch"));
+    const capabilities = async () =>
+      (await h.dashReq("/dashboard/api/mailbox/capabilities"))?.json();
+    return { ...h, env, send, http, capabilities };
+  }
+
+  it.each([{}, { RESEND_API_KEY: "test-secret" }, { ...resend, OUTBOUND_PROVIDER: "cloudflare" }])(
+    "未显式启用 Resend 时保持 Cloudflare 发信（%#）",
+    async (vars) => {
+      const { capabilities, dashReq, send, http } = await setup(vars);
+      expect(await capabilities()).toMatchObject({
+        outboundMail: { enabled: true, provider: "cloudflare" },
+      });
+      const res = await dashReq("/dashboard/api/mailbox/messages/send", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(message),
+      });
+      expect(res?.status).toBe(201);
+      expect(send).toHaveBeenCalledOnce();
+      expect(http).not.toHaveBeenCalled();
+    },
+  );
+
+  it("启用 Resend 后仍由 Cloudflare 发送重点摘要", async () => {
+    const { env, send, http } = await setup(resend);
+    const inbound = await createEmailDeps(env as Env, silentLogger);
+    await inbound.mailer.send({
+      from: inbound.config.sender,
+      to: { address: inbound.config.destination },
+      subject: "摘要",
+      text: "通知",
+    });
+    expect(send).toHaveBeenCalledOnce();
+    expect(http).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["resend", " ", "RESEND_API_KEY"],
+    ["typo", "test-secret", "OUTBOUND_PROVIDER"],
+  ])("配置错误只停用发信，不回退到其他通道（%s）", async (provider, key, field) => {
+    const { capabilities, dashReq, http, send } = await setup({
+      OUTBOUND_PROVIDER: provider,
+      RESEND_API_KEY: key,
+    });
+    expect(await capabilities()).toMatchObject({ outboundMail: { enabled: false } });
+    const res = await dashReq("/dashboard/api/mailbox/messages/send", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(message),
+    });
+    expect(res?.status).toBe(503);
+    expect(await res?.text()).toContain(field);
+    expect(send).not.toHaveBeenCalled();
+    expect(http).not.toHaveBeenCalled();
+  });
+
+  it("启用 Resend 后仍限制发件域名，缺少发件域名时也不能绕过检查", async () => {
+    const { deps, createSignedClient, http, capabilities } = await setup(resend);
+    const app = await createSignedClient();
+    const body = JSON.stringify({ ...message, from: { address: "other@example.org" } });
+    const submit = () => app.call("/api/v1/messages/send", { method: "POST", headers, body });
+    expect((await submit())?.status).toBe(403);
+    deps.sender.address = "";
+    expect(await capabilities()).toMatchObject({ outboundMail: { enabled: false } });
+    expect((await submit())?.status).toBe(503);
+    expect(http).not.toHaveBeenCalled();
+  });
+
+  it("请求中断或响应缺少 ID 时不记为已发送，也不自动补发", async () => {
+    const { dashReq, send, http, r2 } = await setup(resend);
+    const submit = () =>
+      dashReq("/dashboard/api/mailbox/messages/send", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(message),
+      });
+    http.mockRejectedValueOnce(new Error("private failure"));
+    const failed = await submit();
+    expect(failed?.status).toBe(502);
+    expect(await failed?.text()).not.toContain("private failure");
+    http.mockResolvedValueOnce(Response.json({}));
+    expect((await submit())?.status).toBe(502);
+    expect(http).toHaveBeenCalledTimes(2);
+    expect(send).not.toHaveBeenCalled();
+    expect(r2.objects.size).toBe(0);
+  });
+
+  it("签名 API 经 Resend 回复，保留同域发件人、收件人、回复头、附件和本地归档", async () => {
+    const { store, createSignedClient, send, http, capabilities } = await setup(resend);
+    const app = await createSignedClient();
+    const parent = makeMsg("12345678", { references: ["<root@example.com>"] });
+    await store.save(parent);
+    expect(await capabilities()).toMatchObject({
+      outboundMail: { enabled: true, provider: "resend" },
+    });
+    const upload = await app.call("/api/v1/attachments", {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream", "X-Filename": "a.bin" },
+      body: new Uint8Array([0, 255, 128, 1]),
+    });
+    const attachment = (await upload?.json()) as { id: string };
+    const body = JSON.stringify({
+      ...message,
+      from: { address: "alias@mydomain.com", name: "小明" },
+      cc: [{ address: "c@example.com", name: "Lee,\r\nPhD" }],
+      bcc: [{ address: "b@example.com" }],
+      htmlBody: "<p>收到</p>",
+      attachmentIds: [attachment.id],
+      replyToMessageId: parent.id,
+    });
+    const submit = () => app.call("/api/v1/messages/send", { method: "POST", headers, body });
+    http.mockResolvedValueOnce(Response.json({ id: "resend-resource-id" }));
+    const res = await submit();
+    expect(res?.status).toBe(201);
+    const result = (await res?.json()) as { message: MessageRecord };
+    const sent = result.message;
+    expect(sent.threadId).toBe(parent.threadId);
+    expect(sent.messageId).toBe(`<${sent.id}@mydomain.com>`);
+    expect((await submit())?.headers.get("X-Idempotency-Replayed")).toBe("true");
+    expect(http).toHaveBeenCalledOnce();
+    const [url, init] = http.mock.calls[0] ?? [];
+    expect(url).toBe("https://api.resend.com/emails");
+    expect(init?.method).toBe("POST");
+    expect(init?.redirect).toBe("manual");
+    const requestHeaders = new Headers(init?.headers);
+    expect(requestHeaders.get("Authorization")).toBe("Bearer test-secret");
+    expect(requestHeaders.get("Idempotency-Key")).toBe(
+      await sha256Base64Url(JSON.stringify([app.id, "messages:send", "send-1"])),
+    );
+    expect(JSON.parse(String(init?.body))).toEqual({
+      from: '"小明" <alias@mydomain.com>',
+      to: ["bob@example.com"],
+      cc: ['"Lee, PhD" <c@example.com>'],
+      bcc: ["b@example.com"],
+      subject: message.subject,
+      text: message.textBody,
+      html: "<p>收到</p>",
+      headers: {
+        "In-Reply-To": parent.messageId,
+        References: `<root@example.com> ${parent.messageId}`,
+      },
+      attachments: [
+        { filename: "a.bin", content_type: "application/octet-stream", content: "AP+AAQ==" },
+      ],
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("网页草稿发送被拒时隐藏上游错误、保留草稿，重试沿用幂等键", async () => {
+    const { deps, now, dashReq, send, http } = await setup(resend);
+    const draft = await deps.drafts.create(message, now());
+    const submit = () =>
+      dashReq(`/dashboard/api/mailbox/drafts/${draft.id}/send`, { method: "POST", headers });
+    http.mockResolvedValueOnce(
+      Response.json({ message: "domain not verified: private data" }, { status: 403 }),
+    );
+    const failed = await submit();
+    expect(failed?.status).toBe(502);
+    const error = await failed?.text();
+    expect(error).toContain("Resend");
+    expect(error).not.toMatch(/private data|test-secret|Workers Paid/);
+    expect(await deps.drafts.get(draft.id)).not.toBeNull();
+    http.mockResolvedValueOnce(Response.json({ id: "accepted" }));
+    expect((await submit())?.status).toBe(201);
+    expect(await deps.drafts.get(draft.id)).toBeNull();
+    const keys = http.mock.calls.map(([, init]) =>
+      new Headers(init?.headers).get("Idempotency-Key"),
+    );
+    expect(keys[0]).toBeTruthy();
+    expect(keys).toEqual([keys[0], keys[0]]);
+    expect(send).not.toHaveBeenCalled();
   });
 });

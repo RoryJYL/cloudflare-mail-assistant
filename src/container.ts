@@ -4,6 +4,7 @@ import { D1DashboardRepository } from "./adapters/d1-dashboard";
 import { D1PolicyStore } from "./adapters/d1-policy-store";
 import { D1MessageStore } from "./adapters/d1-store";
 import { R2RawArchive, R2RawReader } from "./adapters/r2-archive";
+import { ResendMailer } from "./adapters/resend";
 import { WorkersAiMailAssistant } from "./api/ai-assistant";
 import { D1AttachmentsRepository } from "./api/attachments-repo";
 import { D1TokenStore } from "./api/auth";
@@ -157,6 +158,17 @@ export function createDashboardDeps(
   };
 }
 
+function outboundFor(binding: SendEmail, provider: string, apiKey: string): V1ApiDeps["outbound"] {
+  if (!provider || provider === "cloudflare") {
+    return { provider: "cloudflare", mailer: new SendEmailMailer(binding) };
+  }
+  if (provider === "resend") {
+    return { provider, mailer: apiKey ? new ResendMailer(apiKey) : null };
+  }
+  // 配置有误只停用主动发信，不能影响查信或切换到其他服务商。
+  return { provider: null, mailer: null };
+}
+
 export async function createV1ApiDeps(
   env: Env,
   logger: Logger,
@@ -215,7 +227,7 @@ export async function createV1ApiDeps(
       delete: (keys) => rawReader.delete(keys),
     },
     archive,
-    mailer: new SendEmailMailer(env.MAILER),
+    outbound: outboundFor(env.MAILER, str("OUTBOUND_PROVIDER"), str("RESEND_API_KEY")),
     ...(base
       ? {
           ai: new WorkersAiMailAssistant(

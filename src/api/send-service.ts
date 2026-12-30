@@ -1,5 +1,6 @@
 import type { MailAddress, MessageRecord } from "../domain/types";
 import { domainOf } from "../lib/address";
+import { toBase64 } from "../lib/base64";
 import type { Logger } from "../lib/logger";
 import { makeSnippet } from "../mail/thread";
 import type { Mailer, MessageStore, OutgoingAttachment, RawArchive } from "../ports";
@@ -29,6 +30,7 @@ export interface SendServiceDeps {
 }
 
 export interface SendMailInput {
+  idempotencyKey?: string;
   from?: MailAddress;
   to: MailAddress[];
   cc?: MailAddress[];
@@ -49,6 +51,9 @@ export async function sendOutboundMail(
     throw new ApiError(422, "VALIDATION_ERROR", "至少需要一个收件人");
   }
   const senderDomain = domainOf(deps.sender.address);
+  if (!senderDomain) {
+    throw new ApiError(503, "SERVICE_UNAVAILABLE", "无法发信：请检查 SENDER_ADDRESS");
+  }
   const from: MailAddress = input.from
     ? {
         address: input.from.address.toLowerCase(),
@@ -56,7 +61,7 @@ export async function sendOutboundMail(
       }
     : { address: deps.sender.address, name: deps.sender.name };
 
-  if (senderDomain && domainOf(from.address) !== senderDomain) {
+  if (domainOf(from.address) !== senderDomain) {
     throw new ApiError(403, "FORBIDDEN", `发件地址必须属于已配置域名 @${senderDomain}`);
   }
 
@@ -107,8 +112,7 @@ export async function sendOutboundMail(
     });
   }
 
-  // Cloudflare Email Service 仅允许白名单头（In-Reply-To / References）与 X-* 头；
-  // Message-ID 由平台自动生成并在 send() 返回值中带回。
+  // 两种发信通道都使用原信的 Message-ID 关联回复。
   const threadingHeaders: Record<string, string> = {
     ...(inReplyTo ? { "In-Reply-To": inReplyTo } : {}),
     ...(references.length ? { References: references.join(" ") } : {}),
@@ -118,6 +122,7 @@ export async function sendOutboundMail(
   let assignedMessageId: string | undefined;
   try {
     const sendRes = await deps.mailer.send({
+      idempotencyKey: input.idempotencyKey,
       from,
       to: input.to,
       ...(input.cc?.length ? { cc: input.cc } : {}),
@@ -143,8 +148,7 @@ export async function sendOutboundMail(
     throw new ApiError(502, "MAIL_SEND_FAILED", `邮件发送失败：${msg}`);
   }
 
-  const messageId =
-    ensureAngleMsgId(assignedMessageId) || `<${id}@${senderDomain || "mail.local"}>`;
+  const messageId = ensureAngleMsgId(assignedMessageId) || `<${id}@${senderDomain}>`;
 
   // Archive outbound message in R2 as RFC 5322 MIME (including attachments)
   const rawKey = `${now.toISOString().slice(0, 10).replace(/-/g, "/")}/sent-${id}.eml`;
@@ -270,15 +274,6 @@ function formatAddr(a: MailAddress): string {
     return `"${name.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}" <${addr}>`;
   }
   return `${name} <${addr}>`;
-}
-
-function toBase64(bytes: Uint8Array): string {
-  let bin = "";
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.byteLength; i += chunkSize) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(bin);
 }
 
 function wrapBase64(bytes: Uint8Array): string {

@@ -72,7 +72,7 @@ export interface V1ApiDeps {
   devices: DevicesRepository;
   raw: V1RawStorage;
   archive: RawArchive;
-  mailer: Mailer;
+  outbound: { provider: "cloudflare" | "resend" | null; mailer: Mailer | null };
   ai?: AiMailAssistant;
   glance?: GlanceService;
   glanceRepo?: GlanceRepository;
@@ -232,7 +232,10 @@ async function dispatch(
   if (route === "/capabilities" && method === "GET") {
     return apiJson({
       version: "v1",
-      outboundMail: { enabled: true, provider: "cloudflare" },
+      outboundMail: {
+        enabled: Boolean(deps.outbound.mailer && domainOf(deps.sender.address)),
+        provider: deps.outbound.provider,
+      },
       aiDraft: { enabled: Boolean(deps.ai) },
       aiPolish: { enabled: Boolean(deps.ai) },
       aiGlance: { enabled: Boolean(deps.glance) },
@@ -301,24 +304,9 @@ async function dispatch(
 
   if (route === "/messages/send" && method === "POST") {
     requireScope(principal, "mail:send");
-    return withIdempotency(request, bodyBytes, principal.id, "messages:send", deps, async () => {
+    return withIdempotency(request, bodyBytes, principal.id, "messages:send", deps, async (key) => {
       const body = parseOrThrow(SendMailSchema, readJson(request, bodyBytes));
-      const record = await sendOutboundMail(
-        {
-          ...(body.from ? { from: body.from } : {}),
-          to: body.to,
-          ...(body.cc ? { cc: body.cc } : {}),
-          ...(body.bcc ? { bcc: body.bcc } : {}),
-          subject: body.subject,
-          textBody: body.textBody,
-          ...(body.htmlBody !== undefined ? { htmlBody: body.htmlBody } : {}),
-          ...(body.replyToMessageId !== undefined
-            ? { replyToMessageId: body.replyToMessageId }
-            : {}),
-          ...(body.attachmentIds ? { attachmentIds: body.attachmentIds } : {}),
-        },
-        makeSendDeps(deps),
-      );
+      const record = await sendOutboundMail({ ...body, idempotencyKey: key }, makeSendDeps(deps));
       return { status: 201, data: { message: toV1DetailDto(record) } };
     });
   }
@@ -701,7 +689,7 @@ async function dispatch(
         principal.id,
         `drafts:send:${draftId}`,
         deps,
-        async () => {
+        async (key) => {
           const draft = await deps.drafts.get(draftId);
           if (!draft) throw new ApiError(404, "NOT_FOUND", "草稿不存在");
           if (!draft.to.length) {
@@ -729,6 +717,7 @@ async function dispatch(
               replyToMessageId: draft.replyToMessageId,
               attachmentIds: draft.attachments.map((a) => a.id),
               draftId: draft.id,
+              idempotencyKey: key,
             },
             makeSendDeps(deps),
           );
@@ -1005,8 +994,13 @@ async function resolveBodyHtml(args: {
 }
 
 function makeSendDeps(deps: V1ApiDeps) {
+  const { mailer, provider } = deps.outbound;
+  if (!mailer) {
+    const issue = provider === "resend" ? "未设置 RESEND_API_KEY" : "OUTBOUND_PROVIDER 配置无效";
+    throw new ApiError(503, "SERVICE_UNAVAILABLE", `无法发信：${issue}`);
+  }
   return {
-    mailer: deps.mailer,
+    mailer,
     store: deps.store,
     mailbox: deps.mailbox,
     drafts: deps.drafts,
@@ -1122,7 +1116,7 @@ async function withIdempotency(
   tokenId: string,
   scope: string,
   deps: V1ApiDeps,
-  fn: () => Promise<{ status: number; data: unknown }>,
+  fn: (idempotencyKey?: string) => Promise<{ status: number; data: unknown }>,
 ): Promise<Response> {
   const key = request.headers.get("idempotency-key")?.trim();
   if (!key) {
@@ -1168,7 +1162,9 @@ async function withIdempotency(
 
   let result: { status: number; data: unknown };
   try {
-    result = await fn();
+    // 上游与 D1 按同一范围去重，避免暴露设备身份或客户端原始键。
+    const scopedKey = await sha256Base64Url(JSON.stringify([tokenId, scope, key]));
+    result = await fn(scopedKey);
   } catch (err) {
     await deps.idempotency.release(tokenId, scope, key).catch(() => undefined);
     throw err;
