@@ -38,7 +38,11 @@ export function Menu({
       }}
     >
       <MenuTrigger render={trigger} />
-      <MenuContent align={align} side={side} className="max-w-[calc(100vw-24px)]">
+      <MenuContent
+        align={align}
+        side={side}
+        className="max-h-(--available-height) max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain"
+      >
         {items.map((item) => (
           <Fragment key={item.id}>
             {item.separatorBefore && <MenuSeparator />}

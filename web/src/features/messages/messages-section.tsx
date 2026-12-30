@@ -157,8 +157,8 @@ export function MessagesSection({
             <MessageTable
               items={items}
               selectedId={selectedId}
-              {...selection.table}
-              keyword={filters.q}
+              selection={selection.table}
+              filters={filters}
               hasMore={Boolean(query.hasNextPage)}
               onToggleStar={handleToggleStar}
               onCopyValue={handleCopyValue}
@@ -167,7 +167,6 @@ export function MessagesSection({
                 filterStart.current?.focus({ preventScroll: true });
                 filterStart.current?.scrollIntoView({ block: "nearest" });
               }}
-              category={filters.category}
               onOpen={onOpen}
             />
           )}

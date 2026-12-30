@@ -7,6 +7,7 @@ import { AlertBannerCard } from "@/components/cards/alert-banner-card";
 import { Dialog } from "@/components/dialogs";
 import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
+import { useSidebar } from "@/components/ui/sidebar";
 import {
   Table,
   TableBody,
@@ -16,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useToast } from "@/components/ui/toast";
+import { MailActions } from "@/features/messages/mail-actions";
 import { useDateFormat } from "@/lib/format";
 
 export function DraftsSection({
@@ -26,6 +28,7 @@ export function DraftsSection({
   onEditDraft: (draft: DraftRecord) => void;
 }) {
   const { t } = useTranslation();
+  const { isMobile } = useSidebar();
   const toast = useToast();
   const fmt = useDateFormat();
   const query = useDrafts(active);
@@ -217,27 +220,50 @@ export function DraftsSection({
                       e.stopPropagation();
                     }}
                   >
-                    <div className="inline-flex items-center gap-1.5">
-                      <Button
-                        aria-label={`${t("mailbox.compose.resumeDraft")} · ${subject}`}
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => onEditDraft(d)}
-                      >
-                        <PencilSimpleLine size={14} weight="bold" aria-hidden="true" />
-                        {t("mailbox.compose.resumeDraft")}
-                      </Button>
-                      <button
-                        type="button"
-                        aria-label={`${t("mailbox.compose.deleteDraft")}: ${subject}`}
-                        title={t("mailbox.compose.deleteDraft")}
-                        onClick={() => setConfirmDraft(d)}
-                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-glaze-subtle transition-colors outline-none hover:bg-glaze-danger-bg hover:text-glaze-danger-fg focus-visible:ring-2 focus-visible:ring-glaze-accent"
-                      >
-                        <Trash size={15} weight="bold" aria-hidden="true" />
-                      </button>
-                    </div>
+                    {isMobile ? (
+                      <MailActions
+                        subject={subject}
+                        pending={del.isPending}
+                        items={[
+                          {
+                            id: "edit",
+                            label: t("mailbox.compose.resumeDraft"),
+                            icon: <PencilSimpleLine size={17} aria-hidden="true" />,
+                            onSelect: () => onEditDraft(d),
+                          },
+                          {
+                            id: "delete",
+                            label: t("mailbox.compose.deleteDraft"),
+                            icon: <Trash size={17} aria-hidden="true" />,
+                            danger: true,
+                            separatorBefore: true,
+                            onSelect: () => setConfirmDraft(d),
+                          },
+                        ]}
+                      />
+                    ) : (
+                      <div className="inline-flex items-center gap-1.5">
+                        <Button
+                          aria-label={`${t("mailbox.compose.resumeDraft")} · ${subject}`}
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => onEditDraft(d)}
+                        >
+                          <PencilSimpleLine size={14} weight="bold" aria-hidden="true" />
+                          {t("mailbox.compose.resumeDraft")}
+                        </Button>
+                        <button
+                          type="button"
+                          aria-label={`${t("mailbox.compose.deleteDraft")}: ${subject}`}
+                          title={t("mailbox.compose.deleteDraft")}
+                          onClick={() => setConfirmDraft(d)}
+                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-glaze-subtle transition-colors outline-none hover:bg-glaze-danger-bg hover:text-glaze-danger-fg focus-visible:ring-2 focus-visible:ring-glaze-accent"
+                        >
+                          <Trash size={15} weight="bold" aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
               );

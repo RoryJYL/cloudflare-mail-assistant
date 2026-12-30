@@ -160,7 +160,7 @@ export function SentSection({
             <SentTable
               items={items}
               selectedId={selectedId}
-              {...selection.table}
+              selection={selection.table}
               keyword={filters.q}
               hasMore={Boolean(query.hasNextPage)}
               onToggleStar={handleToggleStar}

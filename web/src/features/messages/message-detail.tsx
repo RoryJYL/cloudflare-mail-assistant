@@ -35,16 +35,19 @@ import { Button } from "@/components/ui/button";
 import { HueTag } from "@/components/ui/hue-tag";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { useSidebar } from "@/components/ui/sidebar";
 import { StatusPill } from "@/components/ui/status-pill";
 import { useToast } from "@/components/ui/toast";
 import { useMailAction } from "@/features/messages/use-mail-action";
 import { resolveLocale } from "@/i18n";
 import { formatPercent, useDateFormat } from "@/lib/format";
-import { ACTION_STATUS, actionLabel, authLabel, categoryHue, pathLabel } from "@/lib/labels";
+import { authLabel, categoryHue, pathLabel } from "@/lib/labels";
 import { PRESS_CLASS } from "@/lib/motion";
 import { safeSetMailHtml } from "@/lib/safe-html";
 import { useCopy } from "@/lib/use-copy";
 import type { ComposeSeed } from "./compose-dialog";
+import { MailActions } from "./mail-actions";
+import { MailCategory, MailOutcome } from "./mail-classification";
 import { attachmentSize, replySubject } from "./mail-content";
 import { senderOf } from "./message-table";
 import { snoozeOptions } from "./snooze";
@@ -195,22 +198,11 @@ export function MessageDetail({
       >
         {query.data ? (
           <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2.5">
-              <DetailActionToolbar m={query.data}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setConfirmOpen(true)}
-                  disabled={batch.isPending}
-                  className="ms-auto shrink-0 text-glaze-danger-fg hover:bg-glaze-coral-100 hover:text-glaze-coral-700"
-                >
-                  <Trash size={15} weight="bold" aria-hidden="true" />
-                  <span className="max-sm:sr-only">{t("messages.delete")}</span>
-                </Button>
-              </DetailActionToolbar>
-              <DetailStatusBadges m={query.data} />
-            </div>
+            <DetailActionToolbar
+              m={query.data}
+              deleting={batch.isPending}
+              onDelete={() => setConfirmOpen(true)}
+            />
             <DetailBody
               key={query.data.id}
               m={query.data}
@@ -265,7 +257,16 @@ export function MessageDetail({
   );
 }
 
-function DetailActionToolbar({ m, children }: { m: V1MessageDetailDto; children: ReactNode }) {
+function DetailActionToolbar({
+  m,
+  deleting,
+  onDelete,
+}: {
+  m: V1MessageDetailDto;
+  deleting: boolean;
+  onDelete: () => void;
+}) {
+  const { isMobile } = useSidebar();
   const { t } = useTranslation();
   const toast = useToast();
   const patch = useMailAction();
@@ -295,65 +296,112 @@ function DetailActionToolbar({ m, children }: { m: V1MessageDetailDto; children:
       separatorBefore: true,
       onSelect: () => snooze(null),
     });
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        disabled={patch.isPending}
-        onClick={() => patch.mutate({ id: m.id, patch: { isStarred: !m.isStarred } })}
-      >
+  const actions: MenuItemConfig[] = [
+    {
+      id: "star",
+      label: t(m.isStarred ? "mailbox.unstar" : "mailbox.star"),
+      icon: (
         <Star
-          size={14}
+          size={15}
           weight={m.isStarred ? "fill" : "bold"}
           className={m.isStarred ? "text-amber-500" : undefined}
           aria-hidden="true"
         />
-        {m.isStarred ? t("mailbox.unstar") : t("mailbox.star")}
-      </Button>
+      ),
+      onSelect: () => patch.mutate({ id: m.id, patch: { isStarred: !m.isStarred } }),
+    },
+  ];
+  if (m.direction === "inbound") {
+    const ReadIcon = m.isRead ? EnvelopeSimple : EnvelopeSimpleOpen;
+    actions.push({
+      id: "read",
+      label: t(m.isRead ? "mailbox.markUnread" : "mailbox.markRead"),
+      icon: <ReadIcon size={15} weight="bold" aria-hidden="true" />,
+      onSelect: () => patch.mutate({ id: m.id, patch: { isRead: !m.isRead } }),
+    });
+  }
+  actions.push({
+    id: "archive",
+    label: t(m.archivedAt ? "mailbox.unarchive" : "mailbox.archive"),
+    icon: <Archive size={15} weight="bold" aria-hidden="true" />,
+    onSelect: () => patch.mutate({ id: m.id, patch: { archived: !m.archivedAt } }),
+  });
 
-      {m.direction === "inbound" && (
+  const deleteIcon = <Trash size={15} weight="bold" aria-hidden="true" />;
+  if (isMobile) {
+    if (m.direction === "inbound") {
+      for (const [index, option] of snoozeItems.entries()) {
+        actions.push({
+          ...option,
+          icon: <Clock size={15} weight="bold" aria-hidden="true" />,
+          label:
+            option.id === "clear" ? option.label : `${t("mailbox.snooze.label")} · ${option.label}`,
+          separatorBefore: index === 0,
+        });
+      }
+    }
+    actions.push({
+      id: "delete",
+      label: t("messages.delete"),
+      icon: deleteIcon,
+      onSelect: onDelete,
+      separatorBefore: true,
+      danger: true,
+    });
+    return (
+      <div className="flex items-center gap-2">
+        <DetailMetadata m={m} />
+        <MailActions
+          subject={m.subject.trim() || t("common.noSubject")}
+          items={actions}
+          pending={patch.isPending || deleting}
+          onOpen={() => setClock(new Date())}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        {actions.map((action) => (
+          <Button
+            key={action.id}
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={patch.isPending}
+            onClick={action.onSelect}
+          >
+            {action.icon}
+            {action.label}
+          </Button>
+        ))}
+        {m.direction === "inbound" && (
+          <Menu
+            items={snoozeItems}
+            onOpen={() => setClock(new Date())}
+            trigger={
+              <Button type="button" variant="secondary" size="sm" disabled={patch.isPending}>
+                <Clock size={14} weight="bold" aria-hidden="true" />
+                {t("mailbox.snooze.label")}
+              </Button>
+            }
+          />
+        )}
         <Button
           type="button"
-          variant="secondary"
+          variant="ghost"
           size="sm"
-          disabled={patch.isPending}
-          onClick={() => patch.mutate({ id: m.id, patch: { isRead: !m.isRead } })}
+          onClick={onDelete}
+          disabled={deleting}
+          className="ms-auto shrink-0 text-glaze-danger-fg hover:bg-glaze-coral-100 hover:text-glaze-coral-700"
         >
-          {m.isRead ? (
-            <EnvelopeSimple size={14} weight="bold" aria-hidden="true" />
-          ) : (
-            <EnvelopeSimpleOpen size={14} weight="bold" aria-hidden="true" />
-          )}
-          {m.isRead ? t("mailbox.markUnread") : t("mailbox.markRead")}
+          {deleteIcon}
+          {t("messages.delete")}
         </Button>
-      )}
-
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        disabled={patch.isPending}
-        onClick={() => patch.mutate({ id: m.id, patch: { archived: !m.archivedAt } })}
-      >
-        <Archive size={14} weight="bold" aria-hidden="true" />
-        {m.archivedAt ? t("mailbox.unarchive") : t("mailbox.archive")}
-      </Button>
-
-      {m.direction === "inbound" && (
-        <Menu
-          items={snoozeItems}
-          onOpen={() => setClock(new Date())}
-          trigger={
-            <Button type="button" variant="secondary" size="sm" disabled={patch.isPending}>
-              <Clock size={14} weight="bold" aria-hidden="true" />
-              {t("mailbox.snooze.label")}
-            </Button>
-          }
-        />
-      )}
-      {children}
+      </div>
+      <DetailMetadata m={m} />
     </div>
   );
 }
@@ -380,18 +428,31 @@ function Section({
   );
 }
 
-function DetailStatusBadges({ m }: { m: V1MessageDetailDto }) {
+function DetailMetadata({ m }: { m: V1MessageDetailDto }) {
   const { t } = useTranslation();
   const fmt = useDateFormat();
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {m.category && (
-        <HueTag hue={categoryHue(m.category)}>{t(`domain.categories.${m.category}`)}</HueTag>
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-glaze-muted">
+      {m.isStarred && (
+        <Star
+          size={15}
+          weight="fill"
+          className="shrink-0 text-amber-500 lg:hidden"
+          aria-label={t("mailbox.views.starred")}
+        />
       )}
-      <StatusPill status={ACTION_STATUS[m.action]}>{actionLabel(m.action)}</StatusPill>
+      {m.category && (
+        <>
+          <MailCategory category={m.category} />
+          <span aria-hidden="true">·</span>
+        </>
+      )}
+      <MailOutcome action={m.action} />
       {m.importance === "high" && (
-        <HueTag hue="peach">{t("messages.detail.highImportance")}</HueTag>
+        <span className="font-medium text-glaze-warn-fg">
+          {t("messages.detail.highImportance")}
+        </span>
       )}
       <time
         dateTime={m.receivedAt}
@@ -401,9 +462,10 @@ function DetailStatusBadges({ m }: { m: V1MessageDetailDto }) {
         {fmt.short(m.receivedAt)}
       </time>
       {m.snoozedUntil && (
-        <HueTag hue="lilac">
+        <span className="inline-flex items-center gap-1 text-xs text-glaze-active-icon">
+          <Clock size={14} aria-hidden="true" />
           {t("mailbox.snooze.untilBadge", { time: fmt.short(m.snoozedUntil) })}
-        </HueTag>
+        </span>
       )}
     </div>
   );

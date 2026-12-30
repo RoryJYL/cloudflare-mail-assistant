@@ -1,52 +1,249 @@
+import { CheckSquare, Star, Trash } from "@phosphor-icons/react";
+import type { V1MessageSummaryDto } from "@server/api/dto";
+import { cn } from "cn";
+import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { TableHead } from "@/components/ui/table";
+import { TableCell, TableHead, TableRow } from "@/components/ui/table";
+import { useDateFormat } from "@/lib/format";
+import { MailActions } from "./mail-actions";
+import type { MailTableSelection } from "./use-mail-selection";
 
 export function MailHeading({
   label,
   count,
   hasMore,
+  selection,
+  className,
 }: {
   label: string;
   count: number;
   hasMore: boolean;
+  selection: MailTableSelection;
+  className?: string;
 }) {
   const { t } = useTranslation();
+  const { isMobile, selecting, checkedIds, pending, onToggleAll, onToggleSelection } = selection;
+  const checked = checkedIds.size;
+  const selectAll = t(checked === count ? "messages.deselectAll" : "messages.selectAllAria", {
+    count,
+  });
   return (
     <>
-      {label}
-      <span className="ms-2 text-xs font-normal text-glaze-muted" aria-live="polite">
-        {t(hasMore ? "messages.loaded" : "messages.results", { count })}
-      </span>
+      <TableHead scope="col" hidden={isMobile && !selecting} className="w-12 px-0 text-center">
+        {selecting ? (
+          <Checkbox
+            disabled={pending}
+            indeterminate={checked > 0 && checked < count}
+            checked={checked === count}
+            onCheckedChange={onToggleAll}
+            title={selectAll}
+            aria-label={selectAll}
+            className="size-6 align-middle"
+          />
+        ) : (
+          <span className="sr-only">{t("mailbox.star")}</span>
+        )}
+      </TableHead>
+      <TableHead scope="col" className={className}>
+        <div className="flex items-center justify-between gap-2 lg:justify-start">
+          <span>
+            {label}
+            <span className="ms-2 text-xs font-normal text-glaze-muted" aria-live="polite">
+              {t(hasMore ? "messages.loaded" : "messages.results", { count })}
+            </span>
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-10 text-glaze-active-icon lg:h-7 lg:px-2"
+            disabled={pending}
+            onClick={onToggleSelection}
+          >
+            {t(selecting ? "messages.cancel" : "messages.select")}
+          </Button>
+        </div>
+      </TableHead>
     </>
   );
 }
 
-export function SelectLoaded({
-  count,
-  checked,
-  pending,
-  onToggleAll,
+export function MailRow({
+  item: m,
+  subject,
+  contact,
+  keyword,
+  selection,
+  selectedId,
+  onToggleStar,
+  onOpen,
+  children,
 }: {
-  count: number;
-  checked: number;
-  pending: boolean;
-  onToggleAll: () => void;
+  item: V1MessageSummaryDto;
+  subject: string;
+  contact: string;
+  keyword: string;
+  selection: MailTableSelection;
+  selectedId?: string;
+  onToggleStar: (id: string, nextStarred: boolean) => void;
+  onOpen: (id: string) => void;
+  children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const label = t(checked === count ? "messages.deselectAll" : "messages.selectAllAria", { count });
+  const fmt = useDateFormat();
+  const { isMobile, selecting, checkedIds, pending, onToggleCheck, onDeleteOne } = selection;
+  const checkbox = useRef<HTMLSpanElement>(null);
+  const checked = checkedIds.has(m.id);
+  const starLabel = t(m.isStarred ? "mailbox.unstar" : "mailbox.star");
+  const toggleStar = () => onToggleStar(m.id, !m.isStarred);
   return (
-    <TableHead scope="col" className="w-20 pr-0">
-      <Checkbox
-        disabled={pending}
-        indeterminate={checked > 0 && checked < count}
-        checked={checked === count}
-        onCheckedChange={onToggleAll}
-        title={label}
-        aria-label={label}
-        className="size-6 align-middle"
-      />
-    </TableHead>
+    <TableRow
+      data-state={m.id === selectedId || checked ? "selected" : undefined}
+      onClick={(event) => (selecting ? onToggleCheck(m.id, event.shiftKey) : onOpen(m.id))}
+      className={cn("group cursor-pointer", selecting && "select-none")}
+    >
+      <TableCell
+        hidden={isMobile && !selecting}
+        className="w-12 px-0"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {(!isMobile || selecting) && (
+          <div className="flex items-center justify-center lg:h-8">
+            {selecting ? (
+              <Checkbox
+                ref={checkbox}
+                checked={checked}
+                disabled={pending}
+                title={t("messages.rangeHint")}
+                onMouseDown={(event) => {
+                  if (event.shiftKey) {
+                    event.preventDefault();
+                    event.currentTarget.focus({ preventScroll: true });
+                  }
+                }}
+                onCheckedChange={(_, details) =>
+                  onToggleCheck(
+                    m.id,
+                    "shiftKey" in details.event && Boolean(details.event.shiftKey),
+                  )
+                }
+                aria-label={t("messages.selectRowAria", { subject })}
+                className="size-6 align-middle"
+              />
+            ) : (
+              <button
+                type="button"
+                aria-label={`${starLabel} · ${subject}`}
+                aria-pressed={m.isStarred}
+                title={starLabel}
+                disabled={pending}
+                onClick={toggleStar}
+                className={cn(
+                  "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-glaze-accent",
+                  m.isStarred
+                    ? "text-amber-500 hover:text-amber-600"
+                    : "text-glaze-subtle hover:text-glaze-ink",
+                )}
+              >
+                <Star size={15} weight={m.isStarred ? "fill" : "bold"} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+      </TableCell>
+      {(isMobile || m.direction === "outbound") && (
+        <TableCell className="max-w-[220px]">
+          <div className="flex items-center gap-1.5">
+            {isMobile && m.isStarred && (
+              <Star
+                size={15}
+                weight="fill"
+                className="shrink-0 text-amber-500"
+                aria-label={t("mailbox.views.starred")}
+              />
+            )}
+            <span title={contact} className="truncate text-[13.5px] font-medium text-glaze-ink">
+              {m.direction === "inbound" && m.fromName ? (
+                <>
+                  <MailMatch text={m.fromName} keyword={keyword} />
+                  <span className="ms-1.5 text-xs font-normal text-glaze-muted">
+                    <MailMatch text={m.fromAddress} keyword={keyword} />
+                  </span>
+                </>
+              ) : (
+                <MailMatch text={contact} keyword={keyword} />
+              )}
+            </span>
+          </div>
+        </TableCell>
+      )}
+      {children}
+      <TableCell
+        align="right"
+        className="whitespace-nowrap font-glaze-mono text-[12.5px] text-glaze-muted"
+      >
+        <time title={fmt.full(m.receivedAt)} dateTime={m.receivedAt}>
+          {fmt.short(m.receivedAt)}
+        </time>
+      </TableCell>
+      <TableCell
+        align="right"
+        hidden={isMobile && selecting}
+        className="w-12 pl-0"
+        onClick={(e) => {
+          if (!selecting) e.stopPropagation();
+        }}
+      >
+        {!selecting &&
+          (isMobile ? (
+            <MailActions
+              subject={subject}
+              pending={pending}
+              items={[
+                {
+                  id: "select",
+                  label: t("messages.select"),
+                  icon: <CheckSquare size={17} aria-hidden="true" />,
+                  onSelect: () => {
+                    onToggleCheck(m.id, false);
+                    // The menu trigger unmounts when selection starts.
+                    requestAnimationFrame(() => checkbox.current?.focus({ preventScroll: true }));
+                  },
+                },
+                {
+                  id: "star",
+                  label: starLabel,
+                  icon: (
+                    <Star size={17} weight={m.isStarred ? "fill" : "regular"} aria-hidden="true" />
+                  ),
+                  onSelect: toggleStar,
+                },
+                {
+                  id: "delete",
+                  label: t("messages.delete"),
+                  icon: <Trash size={17} aria-hidden="true" />,
+                  danger: true,
+                  separatorBefore: true,
+                  onSelect: () => onDeleteOne(m),
+                },
+              ]}
+            />
+          ) : (
+            <button
+              type="button"
+              aria-label={`${t("messages.delete")}: ${subject}`}
+              title={t("messages.delete")}
+              disabled={pending}
+              onClick={() => onDeleteOne(m)}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-glaze-subtle opacity-70 transition-colors outline-none hover:bg-glaze-danger-bg hover:text-glaze-danger-fg hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-glaze-accent group-hover:opacity-100"
+            >
+              <Trash size={15} weight="bold" aria-hidden="true" />
+            </button>
+          ))}
+      </TableCell>
+    </TableRow>
   );
 }
 

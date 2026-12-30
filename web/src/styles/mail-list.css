@@ -8,6 +8,11 @@
   text-align: right;
 }
 
+/* In selection mode, tapping a disabled category or copy shortcut selects the row. */
+[data-mailbox] tbody button:disabled {
+  pointer-events: none;
+}
+
 /* Keep selection actions after the table so the first click never shifts rows. */
 [data-slot="tile"]:has([data-mailbox]) {
   overflow: clip;
@@ -66,6 +71,13 @@
   }
 }
 
+/* The phone layout has a separate sender column, even on a wide landscape screen. */
+@media (max-width: 1023px) {
+  [data-slot="table-container"]:has(> [data-mailbox]) {
+    --mail-layout: mobile;
+  }
+}
+
 /* Keep room for the widest translated labels and actions, even with unbroken subjects. */
 @container mailbox (width >= 54rem) {
   [data-mailbox="inbox"] tbody th,
@@ -74,7 +86,7 @@
   }
 }
 
-@container mailbox (width < 54rem) {
+@container mailbox (width < 54rem) or style(--mail-layout: mobile) {
   [data-mailbox] {
     display: block;
     min-width: 0;
@@ -97,8 +109,6 @@
     }
   }
   [data-mailbox] tr {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.25rem 0.5rem;
     padding: 0.375rem 0.25rem;
@@ -117,7 +127,7 @@
   [data-mailbox] [data-slot="checkbox"] {
     --glaze-hit-size: 40px;
   }
-  [data-mailbox] tr > :first-child {
+  [data-mailbox]:not([data-mailbox="draft"]) tr > :first-child {
     padding-inline-start: 0.375rem;
   }
   [data-mailbox] tbody td:first-child button,
@@ -128,8 +138,8 @@
   [data-mailbox] thead tr {
     min-height: 2.75rem;
   }
-  [data-mailbox="inbox"] tbody td:first-child > div {
-    gap: 0.75rem;
+  [data-mailbox]:not([data-mailbox="draft"]) tbody td:first-child > div {
+    min-height: 2.5rem;
   }
   [data-mailbox] [data-mail-subject] {
     display: -webkit-box;
@@ -139,15 +149,11 @@
     overflow-wrap: anywhere;
   }
 
-  [data-mailbox] tbody th,
-  [data-mailbox="sent"] tbody td:nth-child(2),
-  [data-mailbox="draft"] tbody td:first-child {
-    grid-column: 1 / -1;
+  [data-mailbox] tbody th {
     overflow-wrap: anywhere;
   }
 
   [data-mailbox] thead th:nth-child(2) {
-    grid-column: 2 / -1;
     white-space: normal;
   }
 
@@ -161,44 +167,93 @@
     clip-path: inset(50%);
   }
 
-  [data-mailbox] tbody td:nth-last-child(2) {
-    grid-area: 1 / 2;
+  /* On phones keep the contact, time and menu together above the subject.
+     Choosing mail swaps the menu for a checkbox without moving the next row. */
+  @media (max-width: 1023px) {
+    [data-mailbox] tr {
+      display: flex;
+      flex-wrap: wrap;
+      row-gap: 0;
+      padding-block: 0.25rem 0.5rem;
+    }
+    [data-mailbox] thead tr {
+      padding-block: 0;
+    }
+    [data-mailbox] tbody th {
+      order: 1;
+      flex-basis: 100%;
+    }
+    [data-mailbox] thead th:nth-child(2),
+    [data-mailbox="draft"] tbody td:first-child,
+    [data-mailbox]:not([data-mailbox="draft"]) tbody td:nth-child(2) {
+      flex: 1;
+    }
+    [data-mailbox]:not([data-mailbox="draft"]) tbody td:first-child {
+      padding-inline-end: 0.375rem;
+    }
   }
 
-  [data-mailbox] tbody td:last-child {
-    grid-area: 1 / 3;
-  }
+  /* Reserve the same space for row controls when selection replaces the star. */
+  @media (width > 1023px) {
+    [data-mailbox] tr {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+    [data-mailbox]:not([data-mailbox="draft"]) tr > :first-child {
+      min-width: 2.875rem;
+      text-align: center;
+    }
+    [data-mailbox] tbody th,
+    [data-mailbox="sent"] tbody td:nth-child(2),
+    [data-mailbox="draft"] tbody td:first-child {
+      grid-column: 1 / -1;
+    }
+    [data-mailbox] thead th:nth-child(2) {
+      grid-column: 2 / -1;
+    }
 
-  [data-mailbox="inbox"] tbody td:nth-child(3) {
-    justify-self: start;
-  }
+    [data-mailbox] tbody td:nth-last-child(2) {
+      grid-area: 1 / 2;
+    }
 
-  [data-mailbox="inbox"] tbody td:nth-child(4) {
-    grid-column: 2 / -1;
-    justify-self: start;
-  }
+    [data-mailbox] tbody td:last-child {
+      min-width: 2.5rem;
+      grid-area: 1 / 3;
+    }
 
-  [data-mailbox="draft"] tbody td:nth-last-child(2) {
-    grid-area: auto / 1 / auto / -1;
-    text-align: left;
-  }
+    [data-mailbox="inbox"] tbody td[data-mail-category] {
+      justify-self: start;
+    }
 
-  [data-mailbox="draft"] tbody td:last-child {
-    grid-area: auto / 1 / auto / -1;
+    [data-mailbox="inbox"] tbody td[data-mail-outcome] {
+      grid-column: 2 / -1;
+      justify-self: start;
+    }
+
+    [data-mailbox="draft"] tbody td:nth-last-child(2) {
+      grid-area: auto / 1 / auto / -1;
+      text-align: left;
+    }
+
+    [data-mailbox="draft"] tbody td:last-child {
+      grid-area: auto / 1 / auto / -1;
+    }
   }
 }
 
-@container mailbox (width < 19rem) {
-  [data-mailbox]:where(:not([data-mailbox="draft"])) tbody td:nth-last-child(2) {
-    white-space: normal;
-    font-size: 12px;
-    line-height: 1.25;
-  }
-  [data-mailbox="inbox"] tbody td:nth-child(3) {
-    grid-column: 1 / 3;
-  }
-  [data-mailbox="inbox"] tbody td:nth-child(4) {
-    grid-column: 3;
-    justify-self: end;
+@media (width > 1023px) {
+  @container mailbox (width < 19rem) {
+    [data-mailbox]:where(:not([data-mailbox="draft"])) tbody td:nth-last-child(2) {
+      white-space: normal;
+      font-size: 12px;
+      line-height: 1.25;
+    }
+    [data-mailbox="inbox"] tbody td[data-mail-category] {
+      grid-column: 1 / 3;
+    }
+    [data-mailbox="inbox"] tbody td[data-mail-outcome] {
+      grid-column: 3;
+      justify-self: end;
+    }
   }
 }
