@@ -36,6 +36,7 @@ export interface OutgoingMail {
 }
 
 export interface MailSendResult {
+  resendEmailId?: string;
   messageId?: string;
 }
 
@@ -63,7 +64,7 @@ export interface PurgeResult {
 }
 
 export interface MessageStore {
-  save(record: MessageRecord): Promise<void>;
+  save(record: MessageRecord, resendEmailId?: string): Promise<void>;
   /** 清理过期数据，返回第一批需要从 R2 删除的原文与附件键。 */
   purgeBefore(cutoff: Date, now?: Date): Promise<PurgeResult>;
   pendingRawDeletes?(after: string): Promise<string[]>;

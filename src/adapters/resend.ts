@@ -68,7 +68,7 @@ export class ResendMailer implements Mailer {
     if (typeof data?.id !== "string" || !data.id.trim()) {
       throw new Error("Resend 响应异常，请先确认发送状态");
     }
-    // Resend 返回的是 API 资源 ID，不是邮件头 Message-ID。沿用发信服务的本地归档 ID。
-    return {};
+    // 资源 ID 仅用于关联签名回调，不能用作邮件头 Message-ID。
+    return { resendEmailId: data.id };
   }
 }

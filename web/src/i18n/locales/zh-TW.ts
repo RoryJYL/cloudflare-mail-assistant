@@ -349,6 +349,7 @@ export const zhTW: TranslationDict = {
     navAria: "系統設定分類",
     nav: {
       delivery: "郵件投遞",
+      outbound: "寄信服務",
       ai: "AI 設定",
       telegram: "Telegram",
       tokens: "裝置權杖",
@@ -368,6 +369,33 @@ export const zhTW: TranslationDict = {
     themeSystem: "跟隨系統",
     themeLight: "淺色",
     themeDark: "深色",
+    outbound: {
+      description:
+        "用於網頁和 API 的新郵件、回覆及草稿寄送。收信、摘要和轉寄仍由 Cloudflare 處理。",
+      cloudflare: "透過 Cloudflare 寄送，預設寄件地址為 {{sender}}。",
+      resend: "請先在 Resend 驗證 {{sender}} 的寄件網域。收件人、內文和附件將交由 Resend 處理。",
+      choose: "目前服務設定無效，請重新選擇。",
+      getKey: "取得 API Key",
+      storage: "金鑰會加密儲存，儲存後無法在網頁查看。",
+      saved: "已儲存",
+      worker: "已在 Worker 設定",
+      replace: "輸入新金鑰可取代目前金鑰",
+      webhook: "Webhook 簽章金鑰（選填）",
+      configureWebhook: "設定 Webhook",
+      webhookLocal:
+        "本機位址無法接收 Resend 回呼。部署後，在 Resend 中使用公開 HTTPS 網域加上下方路徑，訂閱 email.sent 並填寫簽章金鑰。",
+      webhookHint:
+        "將下方公開 HTTPS 網址填入 Resend，訂閱 email.sent，再貼上 Signing Secret。這樣對方首次回覆也能歸入原對話。",
+      invalidWebhook: "請輸入以 whsec_ 開頭的有效簽章金鑰。",
+      clearWebhook: "刪除在網頁中儲存的 Webhook 簽章金鑰",
+      clearKey: "刪除在網頁中儲存的 Resend API Key 和 Webhook 簽章金鑰",
+      locked:
+        "加密金鑰無法使用。請使用專案部署指令碼初始化，或檢查現有的 OUTBOUND_ENCRYPTION_KEY。",
+      unreadable: "無法解密已儲存的金鑰。請還原原本的加密金鑰或重新填寫 API Key。",
+      required: "請填寫 Resend API Key。",
+      invalid: "請填寫以 re_ 開頭且不含空格的 Resend API Key。",
+      partialSave: "其他變更已儲存，寄信服務儲存失敗。",
+    },
     deliveryTitle: "郵件投遞",
     deliveryDesc: "設定轉寄格式與寄件者顯示名稱。",
     deliveryMode: "轉寄格式",

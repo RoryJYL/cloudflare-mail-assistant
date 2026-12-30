@@ -1,5 +1,6 @@
 import type { V1ApiDeps } from "../api/router";
 import type { Logger } from "../lib/logger";
+import type { OutboundSettings } from "../outbound/settings";
 import { ACCESS_LOGOUT_PATH, type AccessIdentity, type AccessVerifier } from "./access";
 import { accessRequiredPage } from "./access-page";
 import type {
@@ -12,6 +13,7 @@ import type {
 import { toDetailDto, toListItemDto } from "./dto";
 import { BadRequest, json, readJson, SECURITY_HEADERS, text, withHeaders } from "./http";
 import { handleDashboardMailboxApi, isDashboardMailboxRoute } from "./mailbox-api";
+import { handleOutboundApi } from "./outbound-api";
 import { handlePolicyApi, type PolicyApiDeps } from "./policy-api";
 import { parseMessageQuery, parseStatsQuery, rangeStart } from "./query";
 import { type DashboardRepository, tzOffsetMinutes } from "./repository";
@@ -29,6 +31,7 @@ export interface DashboardDeps {
   raw: RawReader;
   assets: { fetch(request: Request): Promise<Response> };
   policy?: PolicyApiDeps;
+  outbound?: OutboundSettings;
   telegram?: TelegramApiDeps;
   tokens?: TokensApiDeps;
   /** 惰性构建 App API 依赖（需要读取 Settings），只在命中 /mailbox 路由时调用 */
@@ -97,6 +100,9 @@ export async function handleDashboard(
   if (isApi) {
     try {
       const route = path.slice(`${BASE}/api`.length);
+      if (route === "/outbound" && deps.outbound) {
+        return await handleOutboundApi(request, deps.outbound);
+      }
       if (deps.policy) {
         const res = await handlePolicyApi(method, route, request, deps.policy, identity);
         if (res) return res;

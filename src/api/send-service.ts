@@ -119,6 +119,7 @@ export async function sendOutboundMail(
   };
   const hasThreadingHeaders = Object.keys(threadingHeaders).length > 0;
 
+  let resendEmailId: string | undefined;
   let assignedMessageId: string | undefined;
   try {
     const sendRes = await deps.mailer.send({
@@ -134,6 +135,7 @@ export async function sendOutboundMail(
       ...(attachments.length ? { attachments } : {}),
     });
     assignedMessageId = sendRes?.messageId;
+    resendEmailId = sendRes?.resendEmailId;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     deps.logger.error("outbound_mail_send_failed", { error: msg, toCount: input.to.length });
@@ -217,7 +219,7 @@ export async function sendOutboundMail(
   // 邮件已被投递：之后的落库与清理一律尽力而为，绝不能再抛错，
   // 否则调用方会释放幂等键，客户端用同一个 Idempotency-Key 重试会造成重复发信。
   try {
-    await deps.store.save(record);
+    await deps.store.save(record, resendEmailId);
   } catch (err) {
     deps.logger.error("outbound_record_save_failed", { mailId: id, error: String(err) });
   }

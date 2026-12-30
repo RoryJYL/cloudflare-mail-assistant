@@ -72,7 +72,7 @@ export interface V1ApiDeps {
   devices: DevicesRepository;
   raw: V1RawStorage;
   archive: RawArchive;
-  outbound: { provider: "cloudflare" | "resend" | null; mailer: Mailer | null };
+  outbound: () => Promise<{ provider: "cloudflare" | "resend" | null; mailer: Mailer | null }>;
   ai?: AiMailAssistant;
   glance?: GlanceService;
   glanceRepo?: GlanceRepository;
@@ -230,11 +230,12 @@ async function dispatch(
   }
 
   if (route === "/capabilities" && method === "GET") {
+    const outbound = await deps.outbound();
     return apiJson({
       version: "v1",
       outboundMail: {
-        enabled: Boolean(deps.outbound.mailer && domainOf(deps.sender.address)),
-        provider: deps.outbound.provider,
+        enabled: Boolean(outbound.mailer && domainOf(deps.sender.address)),
+        provider: outbound.provider,
       },
       aiDraft: { enabled: Boolean(deps.ai) },
       aiPolish: { enabled: Boolean(deps.ai) },
@@ -306,7 +307,10 @@ async function dispatch(
     requireScope(principal, "mail:send");
     return withIdempotency(request, bodyBytes, principal.id, "messages:send", deps, async (key) => {
       const body = parseOrThrow(SendMailSchema, readJson(request, bodyBytes));
-      const record = await sendOutboundMail({ ...body, idempotencyKey: key }, makeSendDeps(deps));
+      const record = await sendOutboundMail(
+        { ...body, idempotencyKey: key },
+        await makeSendDeps(deps),
+      );
       return { status: 201, data: { message: toV1DetailDto(record) } };
     });
   }
@@ -719,7 +723,7 @@ async function dispatch(
               draftId: draft.id,
               idempotencyKey: key,
             },
-            makeSendDeps(deps),
+            await makeSendDeps(deps),
           );
           return { status: 201, data: { message: toV1DetailDto(record) } };
         },
@@ -993,10 +997,13 @@ async function resolveBodyHtml(args: {
   }
 }
 
-function makeSendDeps(deps: V1ApiDeps) {
-  const { mailer, provider } = deps.outbound;
+async function makeSendDeps(deps: V1ApiDeps) {
+  const { mailer, provider } = await deps.outbound();
   if (!mailer) {
-    const issue = provider === "resend" ? "未设置 RESEND_API_KEY" : "OUTBOUND_PROVIDER 配置无效";
+    const issue =
+      provider === "resend"
+        ? "请检查系统设置中的 Resend API Key 或 RESEND_API_KEY"
+        : "OUTBOUND_PROVIDER 配置无效";
     throw new ApiError(503, "SERVICE_UNAVAILABLE", `无法发信：${issue}`);
   }
   return {

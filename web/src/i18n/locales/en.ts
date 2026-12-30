@@ -357,6 +357,7 @@ export const en: TranslationDict = {
     navAria: "Settings sections",
     nav: {
       delivery: "Mail Delivery",
+      outbound: "Sending Service",
       ai: "AI Settings",
       telegram: "Telegram",
       tokens: "Device Tokens",
@@ -376,6 +377,35 @@ export const en: TranslationDict = {
     themeSystem: "System",
     themeLight: "Light",
     themeDark: "Dark",
+    outbound: {
+      description:
+        "Applies to new messages, replies and drafts sent from the dashboard and API. Cloudflare still handles incoming mail, summaries and forwarding.",
+      cloudflare: "Cloudflare sends from {{sender}} by default.",
+      resend:
+        "Verify the domain of {{sender}} in Resend first. Resend will process recipients, message content and attachments.",
+      choose: "The current service is invalid. Select a provider.",
+      getKey: "Get API key",
+      storage: "Keys are encrypted and cannot be viewed here after saving.",
+      saved: "Saved",
+      worker: "Set in Worker",
+      replace: "Enter a new key to replace the current one",
+      webhook: "Webhook signing secret (optional)",
+      configureWebhook: "Configure webhook",
+      webhookLocal:
+        "Resend cannot reach localhost. After deployment, append this path to your public HTTPS origin, subscribe to email.sent and paste the signing secret.",
+      webhookHint:
+        "Use this public HTTPS URL in Resend, subscribe to email.sent and paste the signing secret to keep first replies in the original conversation.",
+      invalidWebhook: "Enter a valid signing secret starting with whsec_.",
+      clearWebhook: "Remove the webhook signing secret saved here",
+      clearKey: "Remove the Resend API key and webhook signing secret saved here",
+      locked:
+        "Encryption key unavailable. Use the project deploy script to initialize it or check the existing OUTBOUND_ENCRYPTION_KEY.",
+      unreadable:
+        "Unable to decrypt the saved key. Restore the original encryption key or enter a new API key.",
+      required: "Enter your Resend API key.",
+      invalid: "Enter a Resend API key starting with re_ and containing no spaces.",
+      partialSave: "Other changes were saved. The sending service could not be saved.",
+    },
     deliveryTitle: "Email Delivery",
     deliveryDesc: "Configure forwarding format and sender display name.",
     deliveryMode: "Forwarding format",

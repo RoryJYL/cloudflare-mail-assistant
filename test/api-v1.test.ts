@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -27,11 +28,12 @@ import {
   sha256Base64Url,
 } from "../src/api/request-signing";
 import { handleV1Api, type V1ApiDeps } from "../src/api/router";
-import { createEmailDeps, createV1ApiDeps } from "../src/container";
+import { createDashboardDeps, createEmailDeps, createV1ApiDeps } from "../src/container";
 import { type DashboardDeps, handleDashboard } from "../src/dashboard/router";
 import { API_SCOPES, type ApiScope, type MessageRecord } from "../src/domain/types";
 import { D1GlanceRepository } from "../src/glance/repository";
 import { GlanceService } from "../src/glance/service";
+import worker from "../src/index";
 import { silentLogger } from "../src/lib/logger";
 import { handleEmail } from "../src/pipeline/handle-email";
 import {
@@ -40,6 +42,7 @@ import {
   FakeClassifier,
   FakeInbound,
   FakeMailer,
+  makeDeps,
   testConfig,
   testRules,
 } from "./helpers";
@@ -49,7 +52,9 @@ function createSqliteD1(): D1Database {
   sqlite.exec(readFileSync("migrations/0001_init.sql", "utf8"));
   sqlite.exec(readFileSync("migrations/0002_remove_digest_and_add_ai_glance.sql", "utf8"));
   sqlite.exec(readFileSync("migrations/0003_maintenance.sql", "utf8"));
+  sqlite.exec(readFileSync("migrations/0004_outbound_settings.sql", "utf8"));
 
+  sqlite.exec(readFileSync("migrations/0005_resend_webhook.sql", "utf8"));
   const makeStmt = (sql: string, bound: SQLInputValue[] = []): D1PreparedStatement => {
     const stmt: Partial<D1PreparedStatement> & { __sql?: string } = {
       __sql: sql,
@@ -248,7 +253,7 @@ function makeHarness(overrides: { nonces?: NonceStore } = {}) {
         r2.objects.set(key, raw);
       },
     },
-    outbound: { provider: "cloudflare", mailer },
+    outbound: async () => ({ provider: "cloudflare", mailer }),
     ai: new FakeAiAssistant(),
     policy,
     sender: config.sender,
@@ -349,6 +354,7 @@ function makeHarness(overrides: { nonces?: NonceStore } = {}) {
     store,
     policyStore,
     dashboardRepo,
+    dashboardDeps,
     rawReq,
     dashReq,
     createSignedClient,
@@ -1104,11 +1110,302 @@ describe("主动发信通道", () => {
       ...vars,
     };
     h.deps.outbound = (await createV1ApiDeps(env as Env, silentLogger)).outbound;
+    const { outbound } = createDashboardDeps(env as Env, silentLogger);
+    if (!outbound) throw new Error("Missing dashboard outbound settings");
+    h.dashboardDeps.outbound = outbound;
     const http = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("unexpected fetch"));
     const capabilities = async () =>
       (await h.dashReq("/dashboard/api/mailbox/capabilities"))?.json();
-    return { ...h, env, send, http, capabilities };
+    const configure = (data: unknown) =>
+      h.dashReq("/dashboard/api/outbound", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+    return { ...h, env, send, http, capabilities, configure };
   }
+
+  const encryption = { OUTBOUND_ENCRYPTION_KEY: btoa("a".repeat(32)) };
+  const update = { provider: "resend", apiKey: "re_local_preview", baseVersion: 0 };
+
+  const emailId = "01992a02-50fa-7002-9dfe-67c9a0937490";
+  const actual = "<cloud-123@ap-northeast-1.amazonses.com>";
+  const webhookSecret = `whsec_${btoa("webhook-test-key-long-enough")}`;
+  const sentEvent = {
+    type: "email.sent",
+    data: { email_id: emailId, message_id: actual, subject: "测试" },
+  };
+  function webhook(
+    env: Partial<Env>,
+    event: unknown = sentEvent,
+    opts: { delay?: number; tamper?: boolean; wrong?: boolean } = {},
+  ) {
+    const id = "msg_test";
+    const time = Math.floor(Date.now() / 1000) - (opts.delay ?? 0);
+    const body = JSON.stringify(event, null, 2);
+    const signature = createHmac("sha256", opts.wrong ? "wrong" : atob(webhookSecret.slice(6)))
+      .update(`${id}.${time}.${body}`)
+      .digest("base64");
+    const request = new Request("https://mail.example.com/webhooks/resend", {
+      method: "POST",
+      body: opts.tamper ? `${body} ` : body,
+      headers: {
+        "svix-id": id,
+        "svix-timestamp": String(time),
+        "svix-signature": `v1,${btoa("x".repeat(32))} v1,${signature}`,
+      },
+    });
+    return worker.fetch(
+      request as Parameters<typeof worker.fetch>[0],
+      env as Env,
+      {} as ExecutionContext,
+    );
+  }
+
+  it("签名密钥单独加密，可清除，不影响现有 API Key", async () => {
+    const h = await setup(encryption);
+    expect((await h.configure({ ...update, webhookSecret: "whsec_bad" }))?.status).toBe(400);
+    const result = await h.configure({ ...update, webhookSecret });
+    expect(await result?.json()).toEqual({
+      provider: "resend",
+      canStoreKey: true,
+      keySource: "dashboard",
+      webhookSource: "dashboard",
+      version: 1,
+    });
+    const row = await h.db.prepare("SELECT * FROM outbound_settings").first();
+    expect(JSON.stringify(row)).not.toContain(webhookSecret);
+    expect((await webhook(h.env)).status).toBe(204);
+    expect(
+      (await h.configure({ provider: "resend", baseVersion: 1, clearWebhook: true }))?.status,
+    ).toBe(200);
+    expect((await webhook(h.env)).status).toBe(503);
+    expect(await h.capabilities()).toMatchObject({
+      outboundMail: { enabled: true, provider: "resend" },
+    });
+  });
+
+  it("拒绝过期或伪造的 Webhook，不处理其他事件、异常 ID 和超大正文", async () => {
+    const h = await setup({ ...resend, RESEND_WEBHOOK_SECRET: webhookSecret });
+    for (const opts of [{ delay: 310 }, { delay: -360 }, { tamper: true }, { wrong: true }]) {
+      expect((await webhook(h.env, sentEvent, opts)).status).toBe(401);
+    }
+    expect((await webhook(h.env, { ...sentEvent, type: "email.delivered" })).status).toBe(204);
+    expect(
+      (
+        await webhook(h.env, {
+          ...sentEvent,
+          data: { email_id: emailId, message_id: "<bad@host>\r\nBcc: bad@example.com" },
+        })
+      ).status,
+    ).toBe(400);
+    expect((await webhook(h.env, "a".repeat(65537))).status).toBe(413);
+    expect(await h.db.prepare("SELECT * FROM resend_deliveries").first()).toBeNull();
+  });
+
+  it.each(["before-send", "after-send", "after-reply"])(
+    "Resend 首次回复归入原会话，乱序和重复事件都只同步一次 (%s)",
+    async (order) => {
+      const h = await setup(encryption);
+      await h.configure({ ...update, webhookSecret });
+      if (order === "before-send") expect((await webhook(h.env)).status).toBe(204);
+      h.http.mockResolvedValueOnce(Response.json({ id: emailId }));
+      const res = await h.dashReq("/dashboard/api/mailbox/messages/send", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(message),
+      });
+      expect(res?.status).toBe(201);
+      if (!res) throw new Error("No send response");
+      const { message: sent } = (await res.json()) as { message: MessageRecord };
+      const mailbox = h.deps.mailbox;
+      const sync = await mailbox.sync(0);
+      if (order === "after-send") expect((await webhook(h.env)).status).toBe(204);
+      const incoming = await handleEmail(
+        new FakeInbound(
+          eml({
+            headers: {
+              "Message-ID": "<first-reply@example.net>",
+              "In-Reply-To": actual,
+              References: actual,
+            },
+          }),
+        ),
+        makeDeps({ store: h.store, newId: () => crypto.randomUUID() }),
+      );
+      expect(incoming.saved).toBe(true);
+      if (order === "after-reply") {
+        expect((await mailbox.get(incoming.id))?.threadId).not.toBe(sent.threadId);
+        const seq = (await mailbox.sync(0)).latestSeq;
+        await h.configure({ provider: "cloudflare", baseVersion: 1 });
+        expect((await webhook(h.env)).status).toBe(204);
+        expect((await mailbox.sync(seq)).updated).toHaveLength(2);
+      }
+      expect((await mailbox.get(sent.id))?.messageId).toBe(actual);
+      expect((await mailbox.get(incoming.id))?.threadId).toBe(sent.threadId);
+      expect(await mailbox.getThread(sent.id)).toHaveLength(2);
+      const current = await mailbox.sync(sync.latestSeq);
+      expect((await webhook(h.env)).status).toBe(204);
+      expect(
+        (
+          await webhook(h.env, {
+            ...sentEvent,
+            data: { email_id: emailId, message_id: "<other@example.org>" },
+          })
+        ).status,
+      ).toBe(204);
+      expect((await mailbox.sync(current.latestSeq)).updated).toHaveLength(0);
+      expect((await mailbox.get(sent.id))?.messageId).toBe(actual);
+    },
+  );
+
+  it.each(["before", "after"])("同域别名互发的原信副本与发件归组，回调顺序 %s", async (order) => {
+    const h = await setup({ ...resend, RESEND_WEBHOOK_SECRET: webhookSecret });
+    const aliases = { fromAddress: "a@mydomain.com", toAddress: "b@mydomain.com" };
+    await h.store.save(
+      makeMsg("sent", { ...aliases, direction: "outbound", threadId: "original" }),
+      emailId,
+    );
+    if (order === "before") await webhook(h.env);
+    await h.store.save(
+      makeMsg("copy", { ...aliases, messageId: actual, threadId: actual.slice(1, -1) }),
+    );
+    if (order === "after") await webhook(h.env);
+    expect((await h.deps.mailbox.get("copy"))?.threadId).toBe("original");
+    expect(await h.deps.mailbox.getThread("original")).toHaveLength(2);
+  });
+
+  it("归档时补查刚到的回调，不修改已删除的发件", async () => {
+    const h = await setup({ ...resend, RESEND_WEBHOOK_SECRET: webhookSecret });
+    const sent = makeMsg("sent", { direction: "outbound", threadId: "original" });
+    await h.store.save(sent, emailId);
+    await webhook(h.env);
+    await h.store.save(makeMsg("race", { threadId: actual.slice(1, -1), inReplyTo: actual }));
+    expect((await h.deps.mailbox.get("race"))?.threadId).toBe("original");
+    await h.deps.mailbox.batch(["sent"], "delete", new Date());
+    expect(await h.db.prepare("SELECT mail_id FROM resend_deliveries").first()).toBeNull();
+    await webhook(h.env);
+    expect(await h.db.prepare("SELECT message_id FROM messages WHERE id='sent'").first()).toEqual({
+      message_id: null,
+    });
+  });
+
+  it("网页保存后即时切换发信，密钥加密存储且不回显，仅在主动删除时清除", async () => {
+    const h = await setup(encryption);
+    const saved = await h.configure(update);
+    expect(saved?.status).toBe(200);
+    expect(await saved?.json()).toEqual({
+      provider: "resend",
+      keySource: "dashboard",
+      webhookSource: "missing",
+      canStoreKey: true,
+      version: 1,
+    });
+    const read = await h.dashReq("/dashboard/api/outbound");
+    expect(read?.headers.get("Cache-Control")).toBe("no-store");
+    expect(await read?.text()).not.toContain(update.apiKey);
+    const stored = async () =>
+      h.db
+        .prepare("SELECT encrypted_key FROM outbound_settings")
+        .first<{ encrypted_key: string | null }>();
+    const first = (await stored())?.encrypted_key;
+    expect(first).toBeTruthy();
+    expect(first).not.toContain(update.apiKey);
+    expect((await h.configure({ ...update, baseVersion: 1 }))?.status).toBe(200);
+    expect((await stored())?.encrypted_key).not.toBe(first);
+    expect((await h.configure({ provider: "cloudflare", baseVersion: 1 }))?.status).toBe(409);
+    expect(await h.capabilities()).toMatchObject({
+      outboundMail: { provider: "resend", enabled: true },
+    });
+    const app = await h.createSignedClient();
+    h.http.mockResolvedValueOnce(Response.json({ id: "accepted" }));
+    const payload = { method: "POST", headers, body: JSON.stringify(message) };
+    expect((await app.call("/api/v1/messages/send", payload))?.status).toBe(201);
+    expect(new Headers(h.http.mock.calls[0]?.[1]?.headers).get("Authorization")).toBe(
+      "Bearer re_local_preview",
+    );
+    expect(h.send).not.toHaveBeenCalled();
+    expect((await h.configure({ provider: "cloudflare", baseVersion: 2 }))?.status).toBe(200);
+    expect((await stored())?.encrypted_key).toBeTruthy();
+    expect((await h.dashReq("/dashboard/api/mailbox/messages/send", payload))?.status).toBe(201);
+    expect(h.send).toHaveBeenCalledOnce();
+    expect(h.http).toHaveBeenCalledOnce();
+    expect((await h.configure({ provider: "resend", baseVersion: 3 }))?.status).toBe(200);
+    expect(await h.capabilities()).toMatchObject({
+      outboundMail: { provider: "resend", enabled: true },
+    });
+    expect(
+      (await h.configure({ provider: "cloudflare", baseVersion: 4, clearKey: true }))?.status,
+    ).toBe(200);
+    expect((await stored())?.encrypted_key).toBeNull();
+  });
+
+  it("只允许看板用户同源写入，设备 API 不可配置发信服务", async () => {
+    const h = await setup(encryption);
+    const url = "https://mail.example.com/dashboard/api/outbound";
+    const crossSite = new Request(url, {
+      method: "PUT",
+      headers: { "x-test-access": "ok", Origin: "https://other.example.com" },
+    });
+    expect((await handleDashboard(new Request(url), h.dashboardDeps))?.status).toBe(403);
+    expect((await handleDashboard(crossSite, h.dashboardDeps))?.status).toBe(403);
+    const app = await h.createSignedClient();
+    const res = await app.call("/api/v1/outbound", {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(update),
+    });
+    expect(res?.status).toBe(404);
+    expect(await h.capabilities()).toMatchObject({ outboundMail: { provider: "cloudflare" } });
+  });
+
+  it("无加密密钥时拒绝写入明文，仍能选用 Worker 已配置的密钥", async () => {
+    const h = await setup({ RESEND_API_KEY: "from-env" });
+    expect((await h.configure(update))?.status).toBe(503);
+    expect((await h.configure({ provider: "resend", baseVersion: 0 }))?.status).toBe(200);
+    expect(await h.capabilities()).toMatchObject({
+      outboundMail: { provider: "resend", enabled: true },
+    });
+    const status = await h.dashReq("/dashboard/api/outbound");
+    expect(await status?.json()).toEqual({
+      provider: "resend",
+      keySource: "worker",
+      webhookSource: "missing",
+      canStoreKey: false,
+      version: 1,
+    });
+  });
+
+  it("拒绝缺失或无效的密钥且不泄露内容", async () => {
+    const h = await setup(encryption);
+    for (const apiKey of [undefined, "", "re_bad\nvalue", "abc123", `re_${"x".repeat(256)}`]) {
+      const res = await h.configure({ ...update, apiKey });
+      expect(res?.status).toBe(400);
+      if (apiKey) expect(await res?.text()).not.toContain(apiKey);
+    }
+    expect(await h.capabilities()).toMatchObject({ outboundMail: { provider: "cloudflare" } });
+  });
+
+  it("无法解密时停用主动发信，不回退到 Worker 密钥，可重新录入", async () => {
+    const h = await setup({ ...encryption, ...resend });
+    expect((await h.configure(update))?.status).toBe(200);
+    await h.db.prepare("UPDATE outbound_settings SET encrypted_key = 'broken'").run();
+    expect(await h.capabilities()).toMatchObject({
+      outboundMail: { provider: "resend", enabled: false },
+    });
+    const res = await h.dashReq("/dashboard/api/mailbox/messages/send", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(message),
+    });
+    expect(res?.status).toBe(503);
+    expect(h.http).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalled();
+    expect((await h.configure({ ...update, baseVersion: 1 }))?.status).toBe(200);
+    expect(await h.capabilities()).toMatchObject({
+      outboundMail: { provider: "resend", enabled: true },
+    });
+  });
 
   it.each([{}, { RESEND_API_KEY: "test-secret" }, { ...resend, OUTBOUND_PROVIDER: "cloudflare" }])(
     "未显式启用 Resend 时保持 Cloudflare 发信（%#）",

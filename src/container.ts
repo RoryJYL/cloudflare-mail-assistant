@@ -27,6 +27,7 @@ import { GlanceService } from "./glance/service";
 import type { Logger } from "./lib/logger";
 import { createChannels } from "./notify/factory";
 import { TelegramApi } from "./notify/telegram/api";
+import { OutboundSettings } from "./outbound/settings";
 import type { EmailDeps } from "./pipeline/handle-email";
 import type { MaintenanceDeps } from "./pipeline/run-maintenance";
 import { DEFAULT_GLANCE_SETTINGS } from "./policy/defaults";
@@ -144,6 +145,7 @@ export function createDashboardDeps(
     raw,
     assets: env.ASSETS,
     policy: policyDeps(env, logger, repo, raw, teamDomain, now),
+    outbound: createOutboundSettings(env),
     telegram: telegramDeps(env, logger, now),
     tokens: {
       tokens: new D1TokenStore(env.DB),
@@ -158,15 +160,16 @@ export function createDashboardDeps(
   };
 }
 
-function outboundFor(binding: SendEmail, provider: string, apiKey: string): V1ApiDeps["outbound"] {
-  if (!provider || provider === "cloudflare") {
-    return { provider: "cloudflare", mailer: new SendEmailMailer(binding) };
-  }
-  if (provider === "resend") {
-    return { provider, mailer: apiKey ? new ResendMailer(apiKey) : null };
-  }
-  // 配置有误只停用主动发信，不能影响查信或切换到其他服务商。
-  return { provider: null, mailer: null };
+export function createOutboundSettings(env: Env) {
+  const vars = env as unknown as Record<string, unknown>;
+  const str = (k: string) => (typeof vars[k] === "string" ? vars[k].trim() : "");
+  return new OutboundSettings(
+    env.DB,
+    str("OUTBOUND_PROVIDER"),
+    str("RESEND_API_KEY"),
+    str("OUTBOUND_ENCRYPTION_KEY"),
+    str("RESEND_WEBHOOK_SECRET"),
+  );
 }
 
 export async function createV1ApiDeps(
@@ -227,7 +230,18 @@ export async function createV1ApiDeps(
       delete: (keys) => rawReader.delete(keys),
     },
     archive,
-    outbound: outboundFor(env.MAILER, str("OUTBOUND_PROVIDER"), str("RESEND_API_KEY")),
+    // 仅在查询发信能力或实际发信时读取，查信不依赖发信服务。
+    outbound: async () => {
+      const {
+        status: { provider },
+        apiKey,
+      } = await createOutboundSettings(env).read();
+      if (provider === "cloudflare") return { provider, mailer: new SendEmailMailer(env.MAILER) };
+      return {
+        provider,
+        mailer: provider === "resend" && apiKey ? new ResendMailer(apiKey) : null,
+      };
+    },
     ...(base
       ? {
           ai: new WorkersAiMailAssistant(

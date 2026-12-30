@@ -39,7 +39,7 @@
     // 发件地址，必须在开启了邮件路由的域名下
     "SENDER_ADDRESS": "assistant@your-domain.com",
     "SENDER_NAME": "邮件助手",
-    // 网页和 API 发信：cloudflare 或 resend。使用 Resend 时另设 RESEND_API_KEY secret。
+    // 网页和 API 默认发信服务。看板保存的选择优先。项目部署脚本自动初始化加密密钥。
     "OUTBOUND_PROVIDER": "cloudflare",
     // tiered：Clairic 先提取，拿不准或后果严重时交给通用模型复核；llm / clairic：只用一种
     "CLASSIFIER_MODE": "tiered",
