@@ -1,6 +1,7 @@
 /* Use the space left after the sidebar and tile padding, including at high zoom. */
 [data-slot="table-container"]:has(> [data-mailbox]) {
   container: mailbox / inline-size;
+  max-height: none;
   scroll-padding-block-start: 3.5rem;
 }
 
@@ -26,10 +27,38 @@
   scroll-padding-bottom: 9rem;
 }
 
+/* Match the sidebar's bottom gutter. Filters, pagination and batch actions
+   take their natural height before the list fills the remaining space. */
+@media (width >= 1024px) and (height >= 740px) and (pointer: fine) {
+  main:has(> .mailbox-page) {
+    min-height: 100%;
+    padding-bottom: 1rem;
+  }
+
+  .mailbox-page,
+  .mailbox-page > [data-slot="tile"],
+  .mailbox-page [role="tabpanel"]:not([hidden]),
+  .mailbox-page [role="tabpanel"] > div {
+    flex-grow: 1;
+    justify-content: flex-start;
+  }
+
+  .mailbox-page [role="tabpanel"]:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Keep the row count out of the flex size calculation. */
+  [data-slot="table-container"]:has(> [data-mailbox]) {
+    container-type: size;
+    flex-grow: 1;
+    min-height: 12rem;
+  }
+}
+
 /* Let the page handle touch scrolling. A scrollable table inside the page traps swipes. */
 @media (width < 1024px), (height < 740px), (pointer: coarse) {
   [data-slot="table-container"]:has(> [data-mailbox]) {
-    max-height: none;
     overflow: visible;
   }
 

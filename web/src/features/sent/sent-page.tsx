@@ -60,7 +60,7 @@ export function SentPage() {
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mailbox-page flex flex-col gap-4">
       <Tile size="f" tone="white" className="flex flex-col">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-glaze-line/70">
           <div

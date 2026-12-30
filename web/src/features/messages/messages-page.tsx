@@ -30,7 +30,7 @@ export function MessagesPage() {
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="mailbox-page flex flex-col gap-4">
       <MessagesSection
         filters={filters}
         selectedId={id}
