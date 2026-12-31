@@ -1,18 +1,12 @@
-import {
-  ArrowsClockwise,
-  CaretUpDown,
-  DownloadSimple,
-  ShieldCheck,
-  SignOut,
-} from "@phosphor-icons/react";
+import { ArrowsClockwise, CaretUpDown, ShieldCheck, SignOut } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMe } from "@/api";
 import { Menu } from "@/components/action-menu";
-import { AlertDialog, Dialog } from "@/components/dialogs";
+import { AlertDialog } from "@/components/dialogs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { promptInstall, setUnreadBadge, showUpdate, useAppStatus } from "@/lib/pwa";
+import { setUnreadBadge, showUpdate, useAppStatus } from "@/lib/pwa";
 import { signOut } from "@/lib/session";
 import { discardUnsavedWork, hasUnsavedWork } from "@/lib/unsaved-work";
 
@@ -23,15 +17,8 @@ function endSession() {
 export function UserMenu({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
   const me = useMe();
-  const [guide, setGuide] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const { installed, standalone, offline, update, dismissed, available } = useAppStatus();
-  const showInstall =
-    import.meta.env.PROD &&
-    window.isSecureContext &&
-    "serviceWorker" in navigator &&
-    !standalone &&
-    !installed;
+  const { offline, update, dismissed } = useAppStatus();
   const email = me.data?.email ?? "";
   const shortName = email.split("@")[0] || t("header.authenticated");
   const initial = Array.from(shortName)[0]?.toUpperCase() ?? "U";
@@ -48,20 +35,6 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
             icon: <ShieldCheck size={15} weight="duotone" />,
             disabled: true,
           },
-          ...(showInstall
-            ? [
-                {
-                  id: "install",
-                  label: t(available ? "pwa.install" : "pwa.guide"),
-                  icon: <DownloadSimple size={15} weight="bold" />,
-                  disabled: offline,
-                  onSelect: () =>
-                    void promptInstall().then((handled) => {
-                      if (!handled) setGuide(true);
-                    }),
-                },
-              ]
-            : []),
           ...(update && dismissed
             ? [
                 {
@@ -129,18 +102,6 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           endSession();
         }}
       />
-      <Dialog
-        open={guide}
-        onOpenChange={setGuide}
-        title={t("pwa.install")}
-        description={t("pwa.intro")}
-      >
-        <ul className="m-0 list-disc space-y-3 ps-5 text-sm leading-relaxed text-glaze-label">
-          <li>{t("pwa.apple")}</li>
-          <li>{t("pwa.android")}</li>
-          <li>{t("pwa.desktop")}</li>
-        </ul>
-      </Dialog>
     </>
   );
 }

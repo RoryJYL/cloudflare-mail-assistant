@@ -8,13 +8,34 @@ export const en: TranslationDict = {
     accessTooltip: "Protected by Cloudflare Access",
   },
   pwa: {
-    install: "Install app",
-    guide: "How to install the app",
-    intro: "Open your inbox from your home screen. Reading mail requires a connection.",
-    apple: "On iPhone or iPad, open your inbox in Safari, tap Share and choose Add to Home Screen.",
-    android: "On Android, open the Chrome menu and choose Add to Home screen or Install app.",
-    desktop:
-      "On a computer, use the install icon in the Chrome or Edge address bar. In Safari on Mac, choose File → Add to Dock.",
+    ios: {
+      title: "Add to Home Screen",
+      intro: "Open your inbox from your home screen. Reading mail requires a connection.",
+      open: "Tap Share. If you don’t see it, tap ··· next to the address bar first.",
+      choose: "Choose Add to Home Screen. If you don’t see it, scroll down or tap View More.",
+      confirm: "Tap Add.",
+    },
+    mac: {
+      title: "Add to Dock",
+      intro: "Open your inbox from the Dock. Reading mail requires a connection.",
+      open: "Open the File menu at the top of the screen.",
+      choose: "Choose Add to Dock.",
+      confirm: "Click Add.",
+    },
+    android: {
+      title: "Install app",
+      intro: "Open your inbox from your home screen. Reading mail requires a connection.",
+      open: "Open the browser menu.",
+      choose: "Choose Install app or Add to Home screen.",
+      confirm: "Follow the prompt to confirm.",
+    },
+    desktop: {
+      title: "Install app",
+      intro: "Open your inbox in its own window. Reading mail requires a connection.",
+      open: "Open your inbox in Chrome or Edge.",
+      choose: "Click the install icon on the right of the address bar.",
+      confirm: "Click Install.",
+    },
     offline: "Offline. Mail will sync when you reconnect.",
     composeOffline:
       "You can keep editing offline. Keep this window open and reconnect to save or send.",

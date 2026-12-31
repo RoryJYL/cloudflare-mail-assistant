@@ -14,12 +14,12 @@ interface LaunchQueue {
 
 const UPDATE_INTERVAL_MS = 60 * 60_000;
 const COMPARE_TIMEOUT_MS = 3_000;
+const DOCK_SAFARI_VERSION = 17;
 
 const initial = {
   offline: false,
   standalone: false,
   installed: false,
-  available: false,
   update: false,
   dismissed: false,
 };
@@ -43,11 +43,27 @@ export function useAppStatus() {
   return useSyncExternalStore(subscribe, () => state);
 }
 
+export type InstallTarget = "ios" | "mac" | "android" | "desktop";
+
+function detectInstallTarget(): InstallTarget {
+  const { userAgent, vendor, maxTouchPoints } = navigator;
+  const mac = userAgent.includes("Macintosh");
+  if (/iPhone|iPad|iPod/.test(userAgent) || (mac && maxTouchPoints > 1)) return "ios";
+  if (userAgent.includes("Android")) return "android";
+  const safari = vendor.startsWith("Apple") && /Version\/(\d+)/.exec(userAgent);
+  return mac && safari && Number(safari[1]) >= DOCK_SAFARI_VERSION ? "mac" : "desktop";
+}
+
+export function useInstallTarget(): InstallTarget | undefined {
+  const { installed, standalone } = useAppStatus();
+  if (!import.meta.env.PROD || !window.isSecureContext || !("serviceWorker" in navigator)) return;
+  return installed || standalone ? undefined : detectInstallTarget();
+}
+
 export async function promptInstall(): Promise<boolean> {
   const request = installRequest;
   if (!request) return false;
   installRequest = undefined;
-  publish({ available: false });
   try {
     await request.prompt();
     const { outcome } = await request.userChoice;
@@ -157,11 +173,10 @@ function watchInstallation() {
   window.addEventListener("beforeinstallprompt", (event) => {
     event.preventDefault();
     installRequest = event as InstallRequest;
-    publish({ available: true });
   });
   window.addEventListener("appinstalled", () => {
     installRequest = undefined;
-    publish({ installed: true, available: false });
+    publish({ installed: true });
   });
 }
 

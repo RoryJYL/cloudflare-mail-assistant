@@ -9,8 +9,17 @@
 ## 2. 安装
 
 1. 在 HTTPS 下打开 `/dashboard/messages` 并完成登录。
-2. 打开右上角账户菜单，选择「安装应用」。浏览器未提供安装提示时，菜单显示「如何安装应用」。
-3. iPhone 和 iPad 使用 Safari 的「分享」→「添加到主屏幕」。
+2. 打开侧边栏，选择「系统设置」下方的安装入口。手机须先打开左上角菜单。
+3. 按弹出的步骤完成安装。浏览器提供安装提示时，直接显示该提示。
+
+| 环境                       | 入口名称     | 步骤                                       |
+| -------------------------- | ------------ | ------------------------------------------ |
+| iPhone、iPad               | 添加到主屏幕 | 「分享」→「添加到主屏幕」→「添加」         |
+| macOS Safari 17 及以上版本 | 添加到程序坞 | 「文件」→「添加到程序坞」→「添加」         |
+| Android                    | 安装应用     | 浏览器菜单 →「安装应用」或「添加到主屏幕」 |
+| 其他桌面浏览器             | 安装应用     | 使用 Chrome 或 Edge 地址栏的安装图标       |
+
+Safari 不向网页提供安装提示，只能通过浏览器菜单安装。以独立窗口运行时不显示安装入口。断网时入口不可用。应用不记录安装入口的使用情况。
 
 应用默认进入重点收件箱。系统支持快捷入口时，可直接打开写邮件、收件箱和 AI 速览。应用已打开时，快捷入口复用现有窗口，不重新加载页面，正在编辑的邮件不受影响。
 
@@ -23,6 +32,7 @@
 | [`web/public/manifest.webmanifest`](../web/public/manifest.webmanifest)                           | 安装清单                                        |
 | [`web/public/offline/`](../web/public/offline/)                                                   | 离线页与自动重连                                |
 | [`web/src/lib/pwa.ts`](../web/src/lib/pwa.ts)                                                     | 安装、版本检查、快捷入口和角标                  |
+| [`web/src/features/shell/install-guide.tsx`](../web/src/features/shell/install-guide.tsx)         | 分设备的安装步骤                                |
 | [`web/src/lib/session.ts`](../web/src/lib/session.ts)                                             | 会话过期、退出登录和多窗口同步                  |
 | [`web/src/lib/unsaved-work.ts`](../web/src/lib/unsaved-work.ts)                                   | 未保存内容的登记与离开提示                      |
 | [`web/src/features/messages/use-draft-saver.ts`](../web/src/features/messages/use-draft-saver.ts) | 草稿保存与自动保存                              |
@@ -134,12 +144,14 @@ npm run test:e2e
 | `web/e2e/release.spec.ts`    | 多窗口升级、损坏的版本、Service Worker 不可用  |
 | `web/e2e/drafts.spec.ts`     | 草稿自动保存、断线重试、避免重复草稿与重复发送 |
 | `web/e2e/navigation.spec.ts` | 返回操作、历史记录、滚动位置、快捷入口         |
+| `web/e2e/install.spec.ts`    | 安装入口、分设备步骤、浏览器安装提示           |
 | `web/e2e/launch.spec.ts`     | 首次请求、清单凭据、布局偏移                   |
 | `web/e2e/layout.spec.ts`     | 11 种视窗尺寸与安全区                          |
 
 ## 7. 已知限制
 
 - WebKit 首次自动获取清单时不携带 Cookie，Access 会拒绝该请求。Service Worker 接管后，再次打开页面即可正常获取。首次访问时直接添加到主屏幕，应用使用 `apple-touch-icon` 和 `apple-mobile-web-app-*` 配置。
+- Safari 不提供安装状态。安装后仍在 Safari 标签页中打开时，侧边栏继续显示安装入口。
 - 清单的 `*_localized` 字段处于实验阶段。不支持的浏览器显示简体中文名称。
 - 应用不在本地保存草稿。离线期间或自动保存完成前，系统回收后台进程会导致未保存的内容丢失。
 
