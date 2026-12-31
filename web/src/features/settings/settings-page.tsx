@@ -20,9 +20,9 @@ import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 
 import { useTranslation } from "react-i18next";
 import { useRules, useSettings } from "@/api";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
-import { NumberField } from "@/components/controls";
 import { AlertDialog } from "@/components/dialogs";
 import { InfoTip } from "@/components/info-tip";
+import { NumberField } from "@/components/number-field";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { HueTag } from "@/components/ui/hue-tag";
@@ -35,6 +35,7 @@ import { usePolicyDraft } from "@/features/policy/use-policy-draft";
 import { LOCALE_LABELS, type Locale, resolveLocale, SUPPORTED_LOCALES, setLocale } from "@/i18n";
 import { useDateFormat } from "@/lib/format";
 import { type ThemePreference, useTheme } from "@/lib/theme";
+import { useUnsavedWork } from "@/lib/unsaved-work";
 import { replaceSearch, setNavigationGuard, useSearch } from "@/lib/url-state";
 import { AiSettingsPanel } from "./ai-settings-panel";
 import { ApiTokensCard, usePairingDraft } from "./api-tokens-card";
@@ -155,14 +156,9 @@ export function SettingsPage() {
   const anyDirty = draft.dirty || rulesDraft.dirty || outbound.dirty;
   useEffect(() => {
     setNavigationGuard(anyDirty ? () => true : null);
-    if (!anyDirty) return () => setNavigationGuard(null);
-    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => {
-      window.removeEventListener("beforeunload", onBeforeUnload);
-      setNavigationGuard(null);
-    };
+    return () => setNavigationGuard(null);
   }, [anyDirty]);
+  useUnsavedWork(anyDirty);
 
   function selectSection(next: SettingsSection) {
     replaceSearch((params) => {

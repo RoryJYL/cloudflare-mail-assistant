@@ -1,3 +1,5 @@
+import i18n from "@/i18n";
+import { confirmSession, handleUnauthorized, type UnauthorizedOutcome } from "@/lib/session";
 import { ApiError, extractErrorMessage, statusToErrorCode } from "./errors";
 
 export const API_BASE = "/dashboard/api";
@@ -12,6 +14,7 @@ export interface RequestOptions {
   rawBody?: BodyInit | undefined;
   headers?: Record<string, string> | undefined;
   signal?: AbortSignal | undefined;
+  keepalive?: boolean | undefined;
 }
 
 type ReadOptions = Omit<RequestOptions, "body" | "rawBody">;
@@ -19,7 +22,7 @@ type ReadOptions = Omit<RequestOptions, "body" | "rawBody">;
 export interface HttpClientConfig {
   baseUrl: string;
   fetchImpl?: typeof fetch;
-  onUnauthorized?: (status: 401 | 403) => boolean;
+  onUnauthorized?: (status: 401 | 403) => UnauthorizedOutcome;
 }
 
 export interface HttpClient {
@@ -32,21 +35,32 @@ export interface HttpClient {
   postRaw: <T>(path: string, rawBody: BodyInit, options?: ReadOptions) => Promise<T>;
 }
 
-const RELOAD_KEY = "mail-assistant:access-reload";
-const RELOAD_COOLDOWN_MS = 60_000;
+const READ_TIMEOUT_MS = 30_000;
+const WRITE_TIMEOUT_MS = 120_000;
+const UPLOAD_TIMEOUT_MS = 300_000;
+const KEEPALIVE_LIMIT_BYTES = 60_000;
 
-function reloadForLogin(): boolean {
-  if (typeof window === "undefined") return false;
+function requestSignal(limit: number, caller?: AbortSignal) {
+  const controller = new AbortController();
+  const abort = () => controller.abort(caller?.reason);
+  const timer = setTimeout(() => controller.abort(), limit);
+  if (caller?.aborted) abort();
+  else caller?.addEventListener("abort", abort, { once: true });
+  return {
+    signal: controller.signal,
+    release() {
+      clearTimeout(timer);
+      caller?.removeEventListener("abort", abort);
+    },
+  };
+}
+
+function parseJson<T>(payload: string): T | null {
   try {
-    const last = Number(window.sessionStorage.getItem(RELOAD_KEY) ?? 0);
-    if (Date.now() - last < RELOAD_COOLDOWN_MS) return false;
-    window.sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+    return JSON.parse(payload) as T;
   } catch {
-    // Without a persisted cooldown, a login redirect could loop.
-    return false;
+    return null;
   }
-  window.location.reload();
-  return true;
 }
 
 /** 跳过空字符串、null、undefined；布尔值编码为 1/0 */
@@ -63,7 +77,7 @@ export function buildQueryString(params?: QueryParams): string {
 
 export function createHttpClient(config: HttpClientConfig): HttpClient {
   const fetchFn = config.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
-  const onUnauthorized = config.onUnauthorized ?? reloadForLogin;
+  const onUnauthorized = config.onUnauthorized ?? handleUnauthorized;
 
   const url = (path: string, params?: QueryParams) =>
     `${config.baseUrl}${path}${buildQueryString(params)}`;
@@ -73,41 +87,55 @@ export function createHttpClient(config: HttpClientConfig): HttpClient {
     path: string,
     options: RequestOptions = {},
   ): Promise<T> => {
+    if (method !== "GET" && typeof navigator !== "undefined" && navigator.onLine === false) {
+      throw new ApiError(i18n.t("errors.offline"), 0, "network");
+    }
     const hasJsonBody = options.body !== undefined;
     const hasRawBody = options.rawBody !== undefined;
+    const json = hasJsonBody ? JSON.stringify(options.body) : "";
+    const keepalive = options.keepalive && new Blob([json]).size <= KEEPALIVE_LIMIT_BYTES;
+    const limit =
+      method === "GET" ? READ_TIMEOUT_MS : hasRawBody ? UPLOAD_TIMEOUT_MS : WRITE_TIMEOUT_MS;
+    const { signal, release } = requestSignal(limit, options.signal);
 
     let res: Response;
+    let body: T | null;
     try {
       res = await fetchFn(url(path, options.params), {
         method,
         headers: {
           Accept: "application/json",
+          "X-Requested-With": "XMLHttpRequest",
           ...(hasJsonBody ? { "Content-Type": "application/json" } : {}),
           ...(options.headers ?? {}),
         },
         credentials: "same-origin",
-        signal: options.signal ?? null,
-        ...(hasJsonBody
-          ? { body: JSON.stringify(options.body) }
-          : hasRawBody
-            ? { body: options.rawBody }
-            : {}),
+        signal,
+        ...(keepalive ? { keepalive } : {}),
+        ...(hasJsonBody ? { body: json } : hasRawBody ? { body: options.rawBody } : {}),
       });
+      const payload = await res.text();
+      body = parseJson<T>(payload);
     } catch (err) {
       if (options.signal?.aborted) throw err;
-      throw new ApiError("网络连接失败，检查网络后重试", 0, "network");
+      throw new ApiError(
+        i18n.t(signal.aborted ? "errors.timeout" : "errors.network"),
+        0,
+        "network",
+      );
+    } finally {
+      release();
     }
 
     if (res.status === 401 || res.status === 403) {
-      const reloading = onUnauthorized(res.status);
       throw new ApiError(
-        reloading ? "登录已过期，正在重新登录…" : "没有访问权限",
+        i18n.t(`errors.session.${onUnauthorized(res.status)}`),
         res.status,
         "auth",
       );
     }
+    confirmSession();
 
-    const body = (await res.json().catch(() => null)) as T | null;
     if (!res.ok || body === null) {
       throw new ApiError(
         extractErrorMessage(body, res.status),

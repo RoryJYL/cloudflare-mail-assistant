@@ -1,4 +1,4 @@
-export { isConflictError, isValidationError } from "./core/errors";
+export { ApiError, isConflictError, isValidationError } from "./core/errors";
 export { queryClient } from "./core/query-client";
 export { useMe } from "./domains/auth";
 export {
@@ -10,6 +10,7 @@ export {
 export {
   type AiTone,
   mailboxApi,
+  mailboxListOptions,
   type RemoteImagesMode,
   useAiDraft,
   useAiPolishDraft,

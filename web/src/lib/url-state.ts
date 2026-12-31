@@ -7,7 +7,7 @@ import {
 import type { RangeKey } from "@server/dashboard/contract";
 import type { Action, Category } from "@server/domain/types";
 import { ACTIONS, CATEGORIES } from "@server/domain/types";
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 export const RANGE_DAYS: Record<RangeKey, number> = { "1d": 1, "7d": 7, "30d": 30 };
 export const DEFAULT_RANGE: RangeKey = "7d";
@@ -158,11 +158,84 @@ export function usePendingNavigation(): [string | null, (confirm: boolean) => vo
   return [to, resolve];
 }
 
+function currentLayer(): string | undefined {
+  return (window.history.state as { layer?: string } | null)?.layer;
+}
+
 function go(to: string) {
-  window.history.pushState(null, "", to);
+  if (currentLayer()) window.history.replaceState(null, "", to);
+  else window.history.pushState(null, "", to);
   lastLocation = `${window.location.pathname}${window.location.search}`;
   window.scrollTo(0, 0);
   window.dispatchEvent(new Event(CHANGE));
+}
+
+const LAYER_HANDOVER_MS = 20;
+const BACK_TIMEOUT_MS = 500;
+let retiring: { layer: string; timer: number } | undefined;
+let returning: Promise<void> | undefined;
+
+function stepBack() {
+  returning ??= new Promise((resolve) => {
+    const finish = () => {
+      window.clearTimeout(limit);
+      window.removeEventListener("popstate", settle);
+      returning = undefined;
+      resolve();
+    };
+    const settle = () => window.setTimeout(finish);
+    const limit = window.setTimeout(finish, BACK_TIMEOUT_MS);
+    window.addEventListener("popstate", settle, { once: true });
+    window.history.back();
+  });
+}
+
+function retireLayer(layer: string) {
+  const timer = window.setTimeout(() => {
+    retiring = undefined;
+    if (currentLayer() === layer) stepBack();
+  }, LAYER_HANDOVER_MS);
+  retiring = { layer, timer };
+}
+
+function takeOverLayer(layer: string): boolean {
+  if (!retiring) return false;
+  const available = currentLayer() === retiring.layer;
+  window.clearTimeout(retiring.timer);
+  retiring = undefined;
+  if (available) window.history.replaceState({ layer }, "", window.location.href);
+  return available;
+}
+
+export function useBackDismiss(open: boolean, dismiss: () => boolean): void {
+  const onBack = useEffectEvent(dismiss);
+  useEffect(() => {
+    if (!open) return;
+    const layer = crypto.randomUUID();
+    let entered = false;
+    let closed = false;
+    const push = () => window.history.pushState({ layer }, "", window.location.href);
+    const enter = () => {
+      if (closed) return;
+      if (returning) {
+        void returning.then(enter);
+        return;
+      }
+      if (!takeOverLayer(layer)) push();
+      entered = true;
+    };
+    const timer = window.setTimeout(enter);
+    const handlePopState = () => {
+      if (entered && currentLayer() !== layer && !onBack()) push();
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      closed = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("popstate", handlePopState);
+      if (entered && currentLayer() === layer) retireLayer(layer);
+    };
+  }, [open]);
 }
 
 export function navigate(to: string): void {
@@ -188,6 +261,30 @@ export function useViewState(): [
     window.dispatchEvent(new Event(CHANGE));
   }, []);
   return [state, update];
+}
+
+function closeReader() {
+  if (returning) {
+    void returning.then(closeReader);
+    return;
+  }
+  if (!new URLSearchParams(window.location.search).has("id")) return;
+  if ((window.history.state as { reader?: boolean } | null)?.reader) stepBack();
+  else replaceSearch((params) => params.delete("id"));
+}
+
+export function useReader(): [(id: string) => void, () => void] {
+  const open = useCallback((id: string) => {
+    const params = new URLSearchParams(window.location.search);
+    const nested = params.has("id");
+    params.set("id", id);
+    const url = `${window.location.pathname}?${params}`;
+    if (nested) window.history.replaceState(window.history.state, "", url);
+    else window.history.pushState({ reader: true }, "", url);
+    lastLocation = url;
+    window.dispatchEvent(new Event(CHANGE));
+  }, []);
+  return [open, closeReader];
 }
 
 export interface MailboxViewState {

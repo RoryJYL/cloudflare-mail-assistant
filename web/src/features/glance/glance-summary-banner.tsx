@@ -50,7 +50,7 @@ export function GlanceSummaryBanner({ report, onJumpSection }: GlanceSummaryBann
             <button
               type="button"
               onClick={() => onJumpSection?.("important")}
-              className={`inline-flex cursor-pointer items-center border-0 bg-transparent p-0 ${PRESS_CLASS}`}
+              className={`inline-flex min-h-6 cursor-pointer items-center border-0 bg-transparent p-0 pointer-coarse:min-h-11 ${PRESS_CLASS}`}
             >
               <HueTag hue="coral" size="sm">
                 {t("glance.counts.important", { count: importantCount })}
@@ -62,7 +62,7 @@ export function GlanceSummaryBanner({ report, onJumpSection }: GlanceSummaryBann
             <button
               type="button"
               onClick={() => onJumpSection?.("normal")}
-              className={`inline-flex cursor-pointer items-center border-0 bg-transparent p-0 ${PRESS_CLASS}`}
+              className={`inline-flex min-h-6 cursor-pointer items-center border-0 bg-transparent p-0 pointer-coarse:min-h-11 ${PRESS_CLASS}`}
             >
               <HueTag hue="sky" size="sm">
                 {t("glance.counts.normal", { count: normalCount })}
@@ -74,7 +74,7 @@ export function GlanceSummaryBanner({ report, onJumpSection }: GlanceSummaryBann
             <button
               type="button"
               onClick={() => onJumpSection?.("low")}
-              className={`inline-flex cursor-pointer items-center border-0 bg-transparent p-0 ${PRESS_CLASS}`}
+              className={`inline-flex min-h-6 cursor-pointer items-center border-0 bg-transparent p-0 pointer-coarse:min-h-11 ${PRESS_CLASS}`}
             >
               <HueTag hue="periwinkle" tone="neutral" size="sm">
                 {t("glance.counts.low", { count: lowCount })}

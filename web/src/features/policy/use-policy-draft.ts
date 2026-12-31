@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { isConflictError, isValidationError, useReloadPolicy, useSavePolicy } from "@/api";
 import { useToast } from "@/components/ui/toast";
 import { type Locale, localizeValidationMessage, resolveLocale } from "@/i18n";
+import { useUnsavedWork } from "@/lib/unsaved-work";
 import { setNavigationGuard } from "@/lib/url-state";
 
 export type FieldErrors = Record<string, string>;
@@ -59,14 +60,9 @@ export function usePolicyDraft<K extends PolicyKind>(
   useEffect(() => {
     if (!manageGuard) return;
     setNavigationGuard(dirty ? () => true : null);
-    if (!dirty) return () => setNavigationGuard(null);
-    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => {
-      window.removeEventListener("beforeunload", onBeforeUnload);
-      setNavigationGuard(null);
-    };
+    return () => setNavigationGuard(null);
   }, [dirty, manageGuard]);
+  useUnsavedWork(manageGuard && dirty);
 
   const validate = useCallback(
     (next: PolicyData[K]) => {

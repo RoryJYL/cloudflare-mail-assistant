@@ -1,4 +1,4 @@
-import { ArrowsClockwise, PencilSimpleLine } from "@phosphor-icons/react";
+import { ArrowsClockwise } from "@phosphor-icons/react";
 import type { RangeKey } from "@server/dashboard/contract";
 import { cn } from "cn";
 import { useTranslation } from "react-i18next";
@@ -7,7 +7,6 @@ import { Tooltip } from "@/components/hint";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
-import { useCompose } from "@/features/messages/compose-context";
 import { type Page, useViewState } from "@/lib/url-state";
 import { LanguageSwitcher } from "./language-switcher";
 import { ThemeToggle } from "./theme-toggle";
@@ -17,7 +16,6 @@ export function Header({ page }: { page: Page }) {
   const { t } = useTranslation();
   const { isMobile, open, openMobile } = useSidebar();
   const [view, setView] = useViewState();
-  const { openCompose } = useCompose();
   // The messages/sent pages use mailbox URL state (view/filters), not the overview range:
   // showing the range there would do nothing and rewrite the URL, dropping its filters.
   const showRangeControl = page === "overview";
@@ -68,62 +66,43 @@ export function Header({ page }: { page: Page }) {
         </div>
         <UserMenu />
       </div>
-      <div
-        className={cn(
-          "col-span-2 flex items-center justify-between gap-1 sm:ml-auto sm:justify-end sm:gap-2",
-          !showRangeControl && "ml-auto justify-end",
-          !showRefresh && "lg:hidden",
-        )}
-      >
-        <Button
-          type="button"
-          variant="primary"
-          size="icon"
-          aria-label={t("mailbox.composeBtn")}
-          onClick={() => openCompose({})}
+      {showRefresh && (
+        <div
           className={cn(
-            "h-9 w-9 lg:hidden",
-            !showRangeControl && showRefresh && "min-[375px]:max-sm:w-auto min-[375px]:max-sm:px-3",
+            "col-span-2 flex items-center justify-between gap-1 sm:ml-auto sm:justify-end sm:gap-2",
+            !showRangeControl && "ml-auto justify-end",
           )}
         >
-          <PencilSimpleLine size={16} weight="bold" aria-hidden="true" />
-          {!showRangeControl && showRefresh && (
-            <span className="text-xs max-[375px]:hidden sm:hidden">{t("mailbox.composeBtn")}</span>
+          {showRangeControl && (
+            <SegmentedControl
+              className="max-sm:grid max-sm:min-w-0 max-sm:flex-1 max-sm:grid-cols-3 max-sm:[&_button]:min-h-9 max-sm:[&_button]:px-1"
+              aria-label={t("common.rangeAria")}
+              size="sm"
+              value={view.range}
+              options={rangeOptions}
+              onValueChange={(range) => setView({ range })}
+            />
           )}
-        </Button>
-        {showRefresh && (
-          <>
-            {showRangeControl && (
-              <SegmentedControl
-                className="max-sm:grid max-sm:min-w-0 max-sm:flex-1 max-sm:grid-cols-3 max-sm:[&_button]:min-h-9 max-sm:[&_button]:px-1"
-                aria-label={t("common.rangeAria")}
-                size="sm"
-                value={view.range}
-                options={rangeOptions}
-                onValueChange={(range) => setView({ range })}
+          <Tooltip content={refreshLabel} side="bottom">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={refreshLabel}
+              onClick={refresh}
+              disabled={fetching}
+              className="h-9 w-9"
+            >
+              <ArrowsClockwise
+                size={16}
+                weight="bold"
+                aria-hidden="true"
+                className={cn(fetching && "animate-spin")}
               />
-            )}
-            <Tooltip content={refreshLabel} side="bottom">
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={refreshLabel}
-                onClick={refresh}
-                disabled={fetching}
-                className="h-9 w-9"
-              >
-                <ArrowsClockwise
-                  size={16}
-                  weight="bold"
-                  aria-hidden="true"
-                  className={cn(fetching && "animate-spin")}
-                />
-              </Button>
-            </Tooltip>
-            <span className="mx-0.5 hidden h-4 w-px bg-glaze-divider sm:inline-block" />
-          </>
-        )}
-      </div>
+            </Button>
+          </Tooltip>
+          <span className="mx-0.5 hidden h-4 w-px bg-glaze-divider sm:inline-block" />
+        </div>
+      )}
     </header>
   );
 }

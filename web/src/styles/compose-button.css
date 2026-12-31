@@ -1,0 +1,180 @@
+:root {
+  --compose-button-size: 56px;
+  --compose-button-gap: 16px;
+  --compose-button-shadow: 0 10px 28px rgba(18, 58, 92, 0.18), 0 2px 6px rgba(18, 58, 92, 0.12);
+}
+.dark {
+  --compose-button-shadow: var(--glaze-shadow-overlay);
+}
+
+.compose-button {
+  position: fixed;
+  right: calc(var(--safe-right) + 20px);
+  bottom: calc(var(--usable-bottom) + var(--compose-button-gap));
+  z-index: 30;
+  height: var(--compose-button-size);
+  color: var(--glaze-on-inverse);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  outline: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  pointer-events: none;
+  transform-origin: calc(100% - var(--compose-button-size) / 2) 50%;
+}
+.compose-button:active {
+  transform: scale(0.95);
+}
+
+.compose-button-face {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding-inline: 22px 53px;
+  background: var(--glaze-inverse);
+  cursor: pointer;
+  pointer-events: auto;
+  clip-path: inset(0 0 0 0 round 28px);
+}
+.compose-button:active .compose-button-face {
+  background: var(--glaze-inverse-hover);
+}
+@media (hover: hover) {
+  .compose-button:hover .compose-button-face {
+    background: var(--glaze-inverse-hover);
+  }
+}
+.compose-button-icon {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: var(--compose-button-size);
+  height: var(--compose-button-size);
+}
+.compose-button-shadow {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  box-shadow: var(--compose-button-shadow);
+}
+.compose-button-shadow[data-round] {
+  left: auto;
+  width: var(--compose-button-size);
+  opacity: 0;
+}
+.compose-button-ring {
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--glaze-accent-500);
+  border-radius: 32px;
+  opacity: 0;
+}
+.compose-button:focus-visible .compose-button-ring {
+  opacity: 1;
+}
+
+.compose-button[data-compact] .compose-button-face {
+  clip-path: inset(0 0 0 calc(100% - var(--compose-button-size)) round 28px);
+}
+.compose-button[data-compact] .compose-button-label {
+  opacity: 0;
+  transform: translateX(12px);
+}
+.compose-button[data-compact] .compose-button-shadow {
+  opacity: 0;
+}
+.compose-button[data-compact] .compose-button-shadow[data-round] {
+  opacity: 1;
+}
+.compose-button[data-compact] .compose-button-ring {
+  left: calc(100% - var(--compose-button-size) - 4px);
+}
+
+body:has(.compose-panel) .compose-button {
+  opacity: 0;
+}
+.compose-button[data-typing],
+[data-slot="sidebar-wrapper"]:has([data-mail-selecting]) .compose-button {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(12px) scale(0.92);
+}
+
+[data-slot="sidebar-wrapper"]:has(.compose-button) main {
+  padding-bottom: calc(var(--compose-button-size) + var(--compose-button-gap) * 2);
+}
+[data-slot="sidebar-wrapper"]:has(.compose-button)
+  :is(.dashboard-inset, [data-app-scroll]):not(:has([data-mail-selection])) {
+  scroll-padding-bottom: calc(var(--compose-button-size) + var(--compose-button-gap) * 2);
+}
+body:has(.compose-button) .glaze-toast-viewport[data-position^="bottom"] {
+  bottom: calc(
+    var(--usable-bottom) +
+    var(--compose-button-size) +
+    var(--compose-button-gap) +
+    12px
+  );
+}
+
+@keyframes compose-rise {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.9);
+  }
+}
+@keyframes compose-scrim {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .compose-button {
+    transition:
+      transform var(--glaze-dur-fast) var(--glaze-ease-crisp),
+      opacity var(--glaze-dur-fast) var(--glaze-ease-crisp);
+  }
+  .compose-button-face {
+    transition:
+      clip-path var(--glaze-dur-base) var(--glaze-ease-standard),
+      background-color var(--glaze-dur-fast) var(--glaze-ease-crisp);
+  }
+  .compose-button-label {
+    transition:
+      opacity var(--glaze-dur-fast) var(--glaze-ease-crisp),
+      transform var(--glaze-dur-base) var(--glaze-ease-standard);
+  }
+  .compose-button-shadow {
+    transition: opacity 100ms 120ms;
+  }
+  .compose-button[data-compact] .compose-button-shadow {
+    transition: opacity 40ms;
+  }
+  .compose-button[data-compact] .compose-button-shadow[data-round] {
+    transition: opacity 100ms 60ms;
+  }
+  .compose-button[data-typing],
+  [data-slot="sidebar-wrapper"]:has([data-mail-selecting]) .compose-button {
+    transition:
+      transform var(--glaze-dur-exit) var(--glaze-ease-crisp),
+      opacity var(--glaze-dur-exit) var(--glaze-ease-crisp),
+      visibility 0s var(--glaze-dur-exit);
+  }
+  .compose-from-corner {
+    transform-origin: calc(100% - 32px) 100%;
+    animation: compose-rise 240ms var(--glaze-ease-standard);
+  }
+  body:has(.compose-from-corner) .glaze-dialog-backdrop {
+    animation: compose-scrim var(--glaze-dur-base) var(--glaze-ease-standard);
+  }
+}
+@media (forced-colors: active) {
+  .compose-button-shadow {
+    outline: 1px solid;
+  }
+}

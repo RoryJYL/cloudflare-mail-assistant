@@ -133,7 +133,7 @@ describe.each([true, false])("收件分类与处理方式 (mobile=%s)", (isMobil
       category: "verification",
       keyInfo: { verificationCode: "123456" },
     });
-    expect(html).toContain('aria-label="复制 验证码 · 123456"');
+    expect(html).toContain('aria-label="复制 验证码 123456"');
     expect(html).toContain('aria-label="只看「验证码」"');
     expect(html.match(/>验证码</g)).toHaveLength(isMobile ? 2 : 1);
   });

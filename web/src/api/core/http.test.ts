@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { isSessionExpired } from "@/lib/session";
+import { holdUnsavedWork } from "@/lib/unsaved-work";
 import { ApiError, isConflictError, isValidationError } from "./errors";
-import { buildQueryString, createHttpClient } from "./http";
+import { buildQueryString, createHttpClient, type HttpClientConfig } from "./http";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -9,7 +11,10 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function clientWith(fetchImpl: typeof fetch, onUnauthorized = () => false) {
+function clientWith(
+  fetchImpl: typeof fetch,
+  onUnauthorized: HttpClientConfig["onUnauthorized"] = () => "denied",
+) {
   return createHttpClient({ baseUrl: "/api", fetchImpl, onUnauthorized });
 }
 
@@ -34,6 +39,29 @@ describe("buildQueryString", () => {
 });
 
 describe("createHttpClient", () => {
+  it("does not send offline writes or replay them when the connection returns", async () => {
+    const fetch = vi.fn(async () => jsonResponse({ ok: true }));
+    const http = clientWith(fetch);
+    vi.stubGlobal("navigator", { onLine: false });
+    try {
+      for (const write of [
+        http.post("/send"),
+        http.patch("/message"),
+        http.delete("/draft"),
+        http.put("/settings"),
+        http.postRaw("/attachment", "data"),
+      ]) {
+        await expect(write).rejects.toMatchObject({ status: 0, code: "network" });
+      }
+      vi.stubGlobal("navigator", { onLine: true });
+      await http.get("/me");
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledWith("/api/me", expect.objectContaining({ method: "GET" }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("sends GET with serialized params and parses JSON response", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ ok: true }));
     const client = clientWith(fetchImpl);
@@ -48,7 +76,10 @@ describe("createHttpClient", () => {
     expect(url).toBe("/api/stats?range=7d");
     expect(init?.method).toBe("GET");
     expect(init?.credentials).toBe("same-origin");
-    expect(init?.headers).toEqual({ Accept: "application/json" });
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    });
   });
 
   it("sends JSON body and Content-Type header on POST/PUT", async () => {
@@ -63,12 +94,13 @@ describe("createHttpClient", () => {
     expect(init?.body).toBe(JSON.stringify({ ids: ["a", "b"] }));
     expect(init?.headers).toEqual({
       Accept: "application/json",
+      "X-Requested-With": "XMLHttpRequest",
       "Content-Type": "application/json",
     });
   });
 
   it("handles 401/403 via onUnauthorized and throws auth ApiError", async () => {
-    const onUnauthorized = vi.fn(() => true);
+    const onUnauthorized = vi.fn(() => "redirecting" as const);
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockResolvedValue(jsonResponse({ error: "denied" }, 403));
@@ -106,6 +138,32 @@ describe("createHttpClient", () => {
     }
   });
 
+  it("stops waiting for a stalled read and reports a timeout", async () => {
+    vi.useFakeTimers();
+    try {
+      const client = clientWith(
+        vi.fn<typeof fetch>().mockImplementation(
+          (_url, init) =>
+            new Promise((_resolve, reject) => {
+              init?.signal?.addEventListener("abort", () =>
+                reject(new DOMException("", "AbortError")),
+              );
+            }),
+        ),
+      );
+      const result = client.get("/stats").catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await result).toMatchObject({
+        status: 0,
+        code: "network",
+        message: expect.stringContaining("超时"),
+      });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("throws when a 2xx response is not JSON", async () => {
     const client = clientWith(vi.fn<typeof fetch>().mockResolvedValue(new Response("nope")));
     await expect(client.get("/stats")).rejects.toMatchObject({ status: 200, code: "http" });
@@ -129,6 +187,27 @@ describe("createHttpClient", () => {
     expect(err).toBe(abortErr);
     expect(err).not.toBeInstanceOf(ApiError);
   });
+});
+
+it("keeps the page open and asks for sign-in while work is unsaved", async () => {
+  const reload = vi.fn();
+  const target = Object.assign(new EventTarget(), { location: { reload } });
+  vi.stubGlobal("window", target);
+  const release = holdUnsavedWork();
+  try {
+    const client = createHttpClient({
+      baseUrl: "/api",
+      fetchImpl: async () => jsonResponse({}, 401),
+    });
+    await expect(client.post("/drafts", {})).rejects.toMatchObject({ code: "auth" });
+    expect(reload).not.toHaveBeenCalled();
+    expect(isSessionExpired()).toBe(true);
+    await createHttpClient({ baseUrl: "/api", fetchImpl: async () => jsonResponse({}) }).get("/me");
+    expect(isSessionExpired()).toBe(false);
+  } finally {
+    release();
+    vi.unstubAllGlobals();
+  }
 });
 
 it("keeps the authorization error when session storage is blocked", async () => {

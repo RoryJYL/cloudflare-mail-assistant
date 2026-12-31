@@ -5,14 +5,15 @@ import { useDrafts } from "@/api";
 import { CountBadge } from "@/components/ui/count-badge";
 import { Tile } from "@/components/ui/tile";
 import { useCompose } from "@/features/messages/compose-context";
-import { MessageDetail } from "@/features/messages/message-detail";
-import { useOutboxState } from "@/lib/url-state";
+import { MessageDetail } from "@/features/messages/lazy-message-detail";
+import { useOutboxState, useReader } from "@/lib/url-state";
 import { DraftsSection } from "./drafts-section";
 import { SentSection } from "./sent-section";
 
 export function SentPage() {
   const { t } = useTranslation();
   const [state, setState] = useOutboxState();
+  const [openDetail, closeDetail] = useReader();
   const { openCompose } = useCompose();
   const draftsQuery = useDrafts();
   const draftCount = draftsQuery.data?.items.length ?? 0;
@@ -38,19 +39,6 @@ export function SentPage() {
       sentTabRef.current?.focus();
     }
   }
-
-  const openDetail = useCallback(
-    (messageId: string) =>
-      setState(
-        { id: messageId },
-        { replace: Boolean(new URLSearchParams(window.location.search).get("id")) },
-      ),
-    [setState],
-  );
-  const closeDetail = useCallback(() => {
-    if (new URLSearchParams(window.location.search).get("id"))
-      setState({ id: "" }, { replace: true });
-  }, [setState]);
 
   const handleDeleted = useCallback(
     (deletedIds: string[]) => {

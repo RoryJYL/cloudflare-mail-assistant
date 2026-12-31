@@ -1,6 +1,7 @@
 import type { DraftAttachment, DraftRecord, MailAddress } from "../domain/types";
 
 export interface CreateDraftInput {
+  id?: string | undefined;
   threadId?: string | null;
   replyToMessageId?: string | null;
   forwardOfMessageId?: string | null;
@@ -75,7 +76,7 @@ export class D1DraftsRepository implements DraftsRepository {
   }
 
   async create(input: CreateDraftInput, now: Date): Promise<DraftRecord> {
-    const id = this.newId();
+    const id = input.id ?? this.newId();
     const iso = now.toISOString();
     const record: DraftRecord = {
       id,

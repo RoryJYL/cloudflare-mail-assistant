@@ -1,6 +1,7 @@
 @import "./glaze.css";
 @import "./dashboard.css";
 @import "./mail-list.css";
+@import "./compose-button.css";
 
 /* Dashboard roles use Glaze's theme-aware palette, including inside floating panels. */
 @theme inline {

@@ -1,5 +1,12 @@
 import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
-import { GearSix, PaperPlaneTilt, Sparkle, SquaresFour, Tray } from "@phosphor-icons/react";
+import {
+  DownloadSimple,
+  GearSix,
+  PaperPlaneTilt,
+  Sparkle,
+  SquaresFour,
+  Tray,
+} from "@phosphor-icons/react";
 import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useDrafts, useGlance, useMailboxCounts } from "@/api";
@@ -13,6 +20,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import { useAppStatus, useInstallTarget } from "@/lib/pwa";
 import { navigate, PAGE_PATH, type Page } from "@/lib/url-state";
 
 interface NavItem {
@@ -39,9 +47,12 @@ function onNav(e: MouseEvent<HTMLElement>, to: string | null, after?: () => void
   after?.();
 }
 
-export function NavList({ current }: { current: Page }) {
+export function NavList({ current, onInstall }: { current: Page; onInstall: () => void }) {
   const { t } = useTranslation();
   const { setOpenMobile, isMobile, state } = useSidebar();
+  const { offline } = useAppStatus();
+  const installTarget = useInstallTarget();
+  const installLabel = installTarget && t(`pwa.${installTarget}.title`);
   const counts = useMailboxCounts();
   const glance = useGlance();
   const drafts = useDrafts();
@@ -109,7 +120,23 @@ export function NavList({ current }: { current: Page }) {
       <SidebarGroup>
         <SidebarGroupLabel>{t("nav.configGroup")}</SidebarGroupLabel>
         <SidebarGroupContent>
-          <SidebarMenu>{renderItems(CONFIG_NAV_ITEMS)}</SidebarMenu>
+          <SidebarMenu>
+            {renderItems(CONFIG_NAV_ITEMS)}
+            {installLabel && (
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  tooltip={installLabel}
+                  aria-label={!isMobile && state === "collapsed" ? installLabel : undefined}
+                  size="lg"
+                  disabled={offline}
+                  onClick={onInstall}
+                >
+                  <DownloadSimple size={18} weight="duotone" />
+                  <span className="flex-1">{installLabel}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )}
+          </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
     </>

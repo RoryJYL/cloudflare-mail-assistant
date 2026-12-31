@@ -16,6 +16,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { Tile } from "@/components/ui/tile";
 import { useToast } from "@/components/ui/toast";
 import { useDateFormat } from "@/lib/format";
+import { useUnsavedWork } from "@/lib/unsaved-work";
 import { useCopy } from "@/lib/use-copy";
 
 import { tokenStatus, validPublicKeyFormat } from "./token-fields";
@@ -62,6 +63,7 @@ export function ApiTokensCard({ pairing }: { pairing: ReturnType<typeof usePairi
   const [target, setTarget] = useState<{ id: string; name: string } | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [newlyCreated, setNewlyCreated] = useState<CreatedApiToken | null>(null);
+  useUnsavedWork(newlyCreated !== null);
   // Private half of a generated test keypair; never sent to the server. Shown once
   // next to the issued token, because every /api/v1 request must be signed with it.
   const [testKey, setTestKey] = useState<{ publicKey: string; privateKey: string } | null>(null);

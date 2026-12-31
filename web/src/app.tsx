@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useCachedSettings, useStats } from "@/api";
 import { LoadFailure } from "@/components/load-failure";
 import { Tile } from "@/components/ui/tile";
-import { OverviewPage } from "@/features/overview/overview-page";
+import { MessagesPage } from "@/features/messages/messages-page";
 import { LeaveDialog } from "@/features/policy/leave-dialog";
 import { AppShell } from "@/features/shell/app-shell";
 import { DateFormatProvider, DEFAULT_TIMEZONE } from "@/lib/format";
@@ -15,14 +15,14 @@ import {
   useViewState,
 } from "@/lib/url-state";
 
+const OverviewPage = lazy(() =>
+  import("@/features/overview/overview-page")
+    .then((m) => ({ default: m.OverviewPage }))
+    .catch(() => ({ default: LoadFailure })),
+);
 const GlancePage = lazy(() =>
   import("@/features/glance/glance-page")
     .then((m) => ({ default: m.GlancePage }))
-    .catch(() => ({ default: LoadFailure })),
-);
-const MessagesPage = lazy(() =>
-  import("@/features/messages/messages-page")
-    .then((m) => ({ default: m.MessagesPage }))
     .catch(() => ({ default: LoadFailure })),
 );
 const SentPage = lazy(() =>
@@ -70,7 +70,6 @@ export function App() {
   return (
     <DateFormatProvider timeZone={timeZone}>
       <AppShell page={page}>
-        {page === "overview" ? <OverviewPage /> : null}
         <Suspense
           fallback={
             <Tile size="f" tone="white" className="items-center justify-center py-14">
@@ -78,6 +77,7 @@ export function App() {
             </Tile>
           }
         >
+          {page === "overview" ? <OverviewPage /> : null}
           {page === "glance" ? <GlancePage /> : null}
           {page === "messages" ? <MessagesPage /> : null}
           {page === "sent" ? <SentPage /> : null}

@@ -7,6 +7,58 @@ export const en: TranslationDict = {
     accessProtected: "Protected by Access",
     accessTooltip: "Protected by Cloudflare Access",
   },
+  pwa: {
+    ios: {
+      title: "Add to Home Screen",
+      intro: "Open your inbox from your home screen. Reading mail requires a connection.",
+      open: "Tap Share. If you don’t see it, tap ··· next to the address bar first.",
+      choose: "Choose Add to Home Screen. If you don’t see it, scroll down or tap View More.",
+      confirm: "Tap Add.",
+    },
+    mac: {
+      title: "Add to Dock",
+      intro: "Open your inbox from the Dock. Reading mail requires a connection.",
+      open: "Open the File menu at the top of the screen.",
+      choose: "Choose Add to Dock.",
+      confirm: "Click Add.",
+    },
+    android: {
+      title: "Install app",
+      intro: "Open your inbox from your home screen. Reading mail requires a connection.",
+      open: "Open the browser menu.",
+      choose: "Choose Install app or Add to Home screen.",
+      confirm: "Follow the prompt to confirm.",
+    },
+    desktop: {
+      title: "Install app",
+      intro: "Open your inbox in its own window. Reading mail requires a connection.",
+      open: "Open your inbox in Chrome or Edge.",
+      choose: "Click the install icon on the right of the address bar.",
+      confirm: "Click Install.",
+    },
+    offline: "Offline. Mail will sync when you reconnect.",
+    composeOffline:
+      "You can keep editing offline. Keep this window open and reconnect to save or send.",
+    newVersion: "An update is available",
+    update: "Update",
+    later: "Update later",
+    saveFirst: "Save or discard changes before updating.",
+    signIn: "Sign in",
+    accountChanged: "The signed-in account changed. Save or discard your work to reload.",
+  },
+  errors: {
+    network: "Can’t reach the mailbox. Check your connection and try again.",
+    offline: "You’re offline. Try again when you reconnect.",
+    timeout: "The mailbox took too long to respond. Try again.",
+    busy: "Too many requests. Wait a moment and try again.",
+    unavailable: "The mailbox is temporarily unavailable ({{status}}). Try again later.",
+    request: "Request failed ({{status}})",
+    session: {
+      redirecting: "Your session expired. Signing in again…",
+      held: "Your session expired. Sign in and come back. Your work stays here.",
+      denied: "You don’t have access. Sign in again.",
+    },
+  },
   nav: {
     draftCount: "Drafts: {{count}}",
     todoCount: "Open tasks: {{count}}",
@@ -694,7 +746,7 @@ export const en: TranslationDict = {
         "The sender {{address}} requested replies at a different address. Check the To field.",
       subjectLimit: "Shorten the subject to 300 characters or fewer.",
       htmlHint:
-        "This draft includes HTML. Saving or sending edited body text replaces the HTML version with plain text.",
+        "This draft includes HTML. Edited body text isn’t saved automatically. Saving or sending it replaces the HTML version with plain text.",
       fileCount: "Choose up to 20 attachments per message.",
       fileEmpty: "The selection includes an empty file. Choose non-empty files.",
       fileSize: "Choose files totaling 10 MB or less, including existing attachments.",
@@ -715,6 +767,8 @@ export const en: TranslationDict = {
       tooMany: "Enter up to 50 addresses per recipient field.",
       discardDescription:
         "Unsaved changes to recipients, subject, message and attachments will be lost.",
+      discardSavedDescription:
+        "Changes since the last save will be lost. The saved draft stays in Drafts.",
       discardTitle: "Discard unsaved changes?",
       discard: "Discard changes",
       keepEditing: "Keep editing",
@@ -735,10 +789,13 @@ export const en: TranslationDict = {
       sendBtn: "Send",
       sendingBtn: "Sending…",
       draftSavedToast: "Draft saved",
+      autosaveFailed: "Not saved automatically yet. Keep this window open.",
       draftSaveFailedToast: "Failed to save draft: {{message}}",
       deleteDraftFailedToast: "Failed to delete draft: {{message}}",
       sentToast: "Message sent",
       sendFailedToast: "Send failed: {{message}}",
+      sendUncertain:
+        "Couldn’t confirm whether this was sent. Retrying won’t send it twice. Before editing, check Sent.",
       invalidRecipient:
         "Check each recipient address. Separate addresses with commas or semicolons.",
       subjectRequired: "Please enter a subject",

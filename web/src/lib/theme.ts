@@ -41,6 +41,9 @@ export function applyTheme(preference: ThemePreference): ResolvedTheme {
   if (typeof document === "undefined") return resolved;
 
   const root = document.documentElement;
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", resolved === "dark" ? "#0d0f13" : "#f7f8fb");
   if (root.classList.contains("dark") === (resolved === "dark")) {
     root.style.colorScheme = resolved;
     return resolved;
