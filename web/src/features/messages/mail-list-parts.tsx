@@ -31,7 +31,12 @@ export function MailHeading({
   });
   return (
     <>
-      <TableHead scope="col" hidden={isMobile && !selecting} className="w-12 px-0 text-center">
+      <TableHead
+        scope="col"
+        data-mail-selecting={selecting || undefined}
+        hidden={isMobile && !selecting}
+        className="w-12 px-0 text-center"
+      >
         {selecting ? (
           <Checkbox
             disabled={pending}

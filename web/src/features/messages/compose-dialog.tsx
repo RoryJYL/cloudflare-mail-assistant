@@ -27,6 +27,7 @@ import { formatAddressList, parseAddressList } from "./recipients";
 import { hasContent, useDraftSaver } from "./use-draft-saver";
 
 export interface ComposeSeed {
+  fromCorner?: boolean;
   originalSender?: string;
   excerpt?: string;
   draft?: DraftRecord;
@@ -507,6 +508,7 @@ export function ComposeDialog({
         </div>
       }
       scrollBody
+      className={seed?.fromCorner ? "compose-from-corner" : undefined}
       initialFocus={initialFocus}
     >
       <form

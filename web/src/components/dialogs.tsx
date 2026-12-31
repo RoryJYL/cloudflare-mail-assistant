@@ -1,4 +1,5 @@
 import { X } from "@phosphor-icons/react";
+import { cn } from "cn";
 import type { ReactNode, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import * as Alert from "./ui/alert-dialog";
@@ -26,10 +27,12 @@ export function Dialog({
   initialFocus,
   maxWidth = "480px",
   scrollBody = false,
+  className,
 }: OverlayProps & {
   initialFocus?: RefObject<HTMLElement | null>;
   maxWidth?: string;
   scrollBody?: boolean;
+  className?: string;
 }) {
   const { t } = useTranslation();
   return (
@@ -38,7 +41,7 @@ export function Dialog({
         initialFocus={initialFocus}
         showCloseButton={false}
         style={{ maxWidth }}
-        className={scrollBody ? "compose-panel max-sm:p-4" : "max-sm:p-4"}
+        className={cn("max-sm:p-4", scrollBody && "compose-panel", className)}
       >
         <Modal.DialogHeader>
           <Modal.DialogTitle>{title}</Modal.DialogTitle>

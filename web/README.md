@@ -4,6 +4,8 @@
 
 安装、离线策略与浏览器回归测试见 [工作台 PWA](../docs/pwa.md)。
 
+手机端写邮件入口的行为见 [移动端写邮件按钮](../docs/compose-button.md)。
+
 ## 更新 Glaze UI
 
 [上游快照](https://github.com/pengtikui/glaze-ui/tree/96f113a89f96a1e7503a87058cde60e877dc83c3/public/r) 的注册表配置见 [components.json](./components.json)，许可见 [GLAZE-LICENSE](./GLAZE-LICENSE)。按需同步组件，保留以下本地适配。

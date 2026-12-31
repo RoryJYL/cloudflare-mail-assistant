@@ -4,6 +4,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { ComposeProvider } from "@/features/messages/compose-context";
 import { CHANGE, PAGE_PATH, type Page } from "@/lib/url-state";
 import { AppStatus } from "./app-status";
+import { ComposeButton } from "./compose-button";
 import { Header } from "./header";
 import { Sidebar } from "./sidebar";
 
@@ -115,6 +116,7 @@ export function AppShell({ page, children }: { page: Page; children: ReactNode }
             <Header page={page} />
             <AppStatus />
           </div>
+          <ComposeButton page={page} scrollRef={scrollRef} />
           <div
             ref={scrollRef}
             data-app-scroll=""
