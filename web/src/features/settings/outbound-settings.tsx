@@ -17,6 +17,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { isConflictError } from "@/api";
+import { isApiError } from "@/api/core/errors";
 import { http } from "@/api/core/http";
 import { AlertBannerCard } from "@/components/cards/alert-banner-card";
 import { Button } from "@/components/ui/button";
@@ -112,7 +113,11 @@ export function useOutboundDraft(active: boolean) {
       setRedirectTo(url);
     } catch (err) {
       const conflict = isConflictError(err);
-      setNotice({ result: conflict ? "conflict" : "failed", revokeFailed: false });
+      const migration = isApiError(err) && err.message === "migration";
+      setNotice({
+        result: conflict ? "conflict" : migration ? "migration" : "failed",
+        revokeFailed: false,
+      });
       setConnecting(false);
       if (conflict) {
         setDraft(null);

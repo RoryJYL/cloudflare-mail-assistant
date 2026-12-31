@@ -131,7 +131,13 @@ cp -n wrangler.jsonc wrangler.local.jsonc
 
 密钥经 AES-GCM 加密后写入 D1，网页只显示配置状态。重新连接会创建新密钥，替换或清除本地配置不会撤销 Resend 中的旧 Key。切回 Cloudflare 时默认保留密钥。保存从下一次发信开始生效，发送失败不会自动切换服务。
 
+遇到“投递结果待确认”时，请先在原发信服务核查，避免重复投递。API 客户端应为每次发信设置唯一的 `Idempotency-Key`。在首次请求起的 24 小时内，只有相同身份、相同 Resend API Key 和相同发信内容可以沿用原键重试。为避免请求跨过截止时间，最后 30 秒会拒绝重试。切换服务、更换凭据或修改草稿后，原键会返回 409。不要换新键绕过待确认状态。
+
+自动配置前请应用下方两项 D1 迁移。同一邮箱同时只允许一次自动配置。若回滚时无法确认 Webhook 已删除，配置锁会保留至本次配置开始后 5 分钟，该端点 ID 在 24 小时内不能自动复用。若无法确认授权已撤销或资源已清理，请先在 Resend 检查 Cloudflare Mail 授权、API Key 和 Webhook。
+
 **部署说明**　`npm run deploy` 和 `npm run deploy:local` 会迁移 D1。项目三个部署脚本在发布成功后检查 Worker Secret，仅在缺少 `OUTBOUND_ENCRYPTION_KEY` 时生成 32 字节随机密钥并通过 [Wrangler](https://developers.cloudflare.com/workers/configuration/secrets/) 写入。这一步会额外发布一个版本。后续部署复用此密钥，删除或更换后需重新填写 API Key。CI 仍按工作流配置迁移 D1。
+
+项目部署脚本只支持普通 Worker，不支持 `--dispatch-namespace`。请由 CI 直接设置 `WRANGLER_CI_OVERRIDE_NAME`，脚本会拒绝在环境文件中设置它。发布和密钥操作使用同一个名称，显式指定的 `--name` 必须与 CI 提供的名称一致。使用 `--env`（`-e`）时，请在对应环境的配置中指定 Worker 名称，不能同时使用上述任一名称参数。
 
 直接运行 `wrangler deploy` 会跳过初始化。使用其他部署方式时，请确保已应用 `0004_outbound_settings.sql` 和 `0005_resend_webhook.sql` 并通过项目脚本初始化密钥，或自行设置对应的 Worker Secret（32 字节随机值的 Base64 编码）。
 
@@ -267,7 +273,13 @@ Use the public dashboard hostname for setup. If the endpoint limit is reached or
 
 The Worker encrypts credentials with AES-GCM before storing them in D1. The dashboard only shows their status. Reconnecting creates a new key. Replacing or clearing credentials here leaves previous keys active in Resend. Switching to Cloudflare keeps the key by default. Changes take effect on the next send. Failed sends never switch providers automatically.
 
+If delivery is uncertain, check the original provider before retrying. API clients should use a unique `Idempotency-Key` per send. Within 24 hours of the first request, a retry with the original key requires the same identity, Resend API key and outgoing message. Retries stop 30 seconds before the deadline to allow time for delivery. Switching providers, rotating credentials or editing the draft will block the retry with HTTP 409. A new key could send a duplicate.
+
+Apply both D1 migrations below before starting automatic setup. Only one setup can run per mailbox at a time. If webhook deletion is uncertain during rollback, the setup lock stays in place until five minutes after setup started. Automatic setup skips reuse of that webhook ID for 24 hours. If revocation or cleanup is uncertain, check the Cloudflare Mail grant, API key and webhook in Resend before reconnecting.
+
 **Deployment**　`npm run deploy` and `npm run deploy:local` apply D1 migrations. All three project deploy scripts check the Worker after deployment. If `OUTBOUND_ENCRYPTION_KEY` is missing, the script generates 32 random bytes and uses [Wrangler](https://developers.cloudflare.com/workers/configuration/secrets/) to set the secret, deploying one additional version. Later deployments preserve the key. If you delete or replace it, re-enter the API key. CI migrations still follow the workflow configuration.
+
+The deployment scripts only support regular Workers and reject `--dispatch-namespace`. Set `WRANGLER_CI_OVERRIDE_NAME` directly in CI. The scripts reject this variable in environment files. Deployment and secret management use the same name, so any explicit `--name` must match the CI override. With `--env` (`-e`), set the Worker name in that environment’s configuration and omit both name overrides.
 
 Running `wrangler deploy` directly skips initialization. For other deployment methods, apply migrations `0004_outbound_settings.sql` and `0005_resend_webhook.sql` and initialize the key through the project deploy script or supply the Worker secret yourself (32 random bytes encoded as Base64).
 

@@ -48,14 +48,13 @@ import {
   testRules,
 } from "./helpers";
 
-function createSqliteD1(): D1Database {
+function createSqliteD1(version = 5): D1Database {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(readFileSync("migrations/0001_init.sql", "utf8"));
   sqlite.exec(readFileSync("migrations/0002_remove_digest_and_add_ai_glance.sql", "utf8"));
   sqlite.exec(readFileSync("migrations/0003_maintenance.sql", "utf8"));
-  sqlite.exec(readFileSync("migrations/0004_outbound_settings.sql", "utf8"));
-
-  sqlite.exec(readFileSync("migrations/0005_resend_webhook.sql", "utf8"));
+  if (version >= 4) sqlite.exec(readFileSync("migrations/0004_outbound_settings.sql", "utf8"));
+  if (version >= 5) sqlite.exec(readFileSync("migrations/0005_resend_webhook.sql", "utf8"));
   const makeStmt = (sql: string, bound: SQLInputValue[] = []): D1PreparedStatement => {
     const stmt: Partial<D1PreparedStatement> & { __sql?: string } = {
       __sql: sql,
@@ -89,7 +88,8 @@ function createSqliteD1(): D1Database {
       const out: D1Result<T>[] = [];
       for (const s of stmts) {
         const rawSql = (s as unknown as { __sql?: string }).__sql?.trim().toUpperCase() ?? "";
-        out.push(rawSql.startsWith("SELECT") ? await s.all<T>() : await s.run<T>());
+        const returnsRows = rawSql.startsWith("SELECT") || rawSql.includes("RETURNING");
+        out.push(returnsRows ? await s.all<T>() : await s.run<T>());
       }
       return out;
     },
@@ -201,8 +201,8 @@ async function signRequestHeaders(args: {
   };
 }
 
-function makeHarness(overrides: { nonces?: NonceStore } = {}) {
-  const db = createSqliteD1();
+function makeHarness(overrides: { nonces?: NonceStore; version?: number } = {}) {
+  const db = createSqliteD1(overrides.version);
   const r2 = new MemoryR2();
   const mailer = new FakeMailer();
   const store = new D1MessageStore(db);
@@ -1112,8 +1112,8 @@ describe("主动发信通道", () => {
   const headers = { "Content-Type": "application/json", "Idempotency-Key": "send-1" };
   const resend = { OUTBOUND_PROVIDER: "resend", RESEND_API_KEY: "test-secret" };
 
-  async function setup(vars: Record<string, string | undefined>) {
-    const h = makeHarness();
+  async function setup(vars: Record<string, string | undefined>, version?: number) {
+    const h = makeHarness({ version });
     const send = vi.fn(async () => ({ messageId: "<cf@example.com>" }));
     const env: Partial<Env> = {
       DB: h.db,
@@ -1502,6 +1502,390 @@ describe("主动发信通道", () => {
     expect(r2.objects.size).toBe(0);
   });
 
+  it.each(["messages", "drafts"])(
+    "%s 已被 Resend 接收但响应丢失，原键禁止跨通道、跨密钥重发，原账号仍可恢复",
+    async (entry) => {
+      const h = await setup(encryption);
+      await h.configure({ ...update, webhookSecret });
+      const app = await h.createSignedClient();
+      const draft = entry === "drafts" ? await h.deps.drafts.create(message, h.now()) : null;
+      const submit = () =>
+        draft
+          ? app.call(`/api/v1/drafts/${draft.id}/send`, { method: "POST", headers })
+          : app.call("/api/v1/messages/send", {
+              method: "POST",
+              headers,
+              body: JSON.stringify(message),
+            });
+      let received = 0;
+      h.http.mockImplementationOnce(async () => {
+        received = (await webhook(h.env)).status;
+        throw new Error("response lost");
+      });
+      const lost = await submit();
+      expect(received).toBe(204);
+      expect(lost?.status).toBe(502);
+      expect(await lost?.json()).toMatchObject({
+        error: { details: { reason: "DELIVERY_UNKNOWN" } },
+      });
+      expect(
+        JSON.stringify((await h.db.prepare("SELECT * FROM idempotency_keys").all()).results),
+      ).not.toContain(update.apiKey);
+      if (draft) expect(await h.deps.drafts.get(draft.id)).not.toBeNull();
+      await h.configure({ provider: "cloudflare", baseVersion: 1 });
+      const blocked = await submit();
+      expect(blocked?.status).toBe(409);
+      expect(await blocked?.json()).toMatchObject({
+        error: { details: { reason: "DELIVERY_UNKNOWN" } },
+      });
+      await h.configure({ ...update, apiKey: "re_other", baseVersion: 2 });
+      expect((await submit())?.status).toBe(409);
+      expect(h.send).not.toHaveBeenCalled();
+      expect(h.http).toHaveBeenCalledOnce();
+      await h.configure({ ...update, baseVersion: 3 });
+      h.http.mockResolvedValueOnce(Response.json({ id: emailId }));
+      const sent = await submit();
+      expect(sent?.status).toBe(201);
+      if (!sent) throw new Error("Missing send response");
+      const { message: result } = (await sent.json()) as { message: MessageRecord };
+      expect((await h.deps.mailbox.get(result.id))?.messageId).toBe(actual);
+      expect((await submit())?.headers.get("X-Idempotency-Replayed")).toBe("true");
+      if (draft) expect(await h.deps.drafts.get(draft.id)).toBeNull();
+      const keys = h.http.mock.calls.map(([, init]) =>
+        new Headers(init?.headers).get("Idempotency-Key"),
+      );
+      expect(keys[0]).toBeTruthy();
+      expect(keys).toEqual([keys[0], keys[0]]);
+    },
+  );
+
+  it.each(["margin", "expired"])("投递结果未知的重试不能跨过首次幂等窗口（%s）", async (mode) => {
+    const h = await setup(resend);
+    const submit = () =>
+      h.dashReq("/dashboard/api/mailbox/messages/send", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(message),
+      });
+    h.http.mockRejectedValueOnce(new Error("response lost"));
+    expect((await submit())?.status).toBe(502);
+    h.setNow("2026-12-02T09:59:00.000Z");
+    // 先取得重试资格，在准备好附件时只剩 10 秒，或已超过最初的 24 小时。
+    vi.spyOn(h.deps.attachments, "getMany").mockImplementationOnce(async () => {
+      h.setNow(mode === "margin" ? "2026-12-02T09:59:50.000Z" : "2026-12-02T10:00:01.000Z");
+      return [];
+    });
+    h.http.mockResolvedValueOnce(Response.json({ id: emailId }));
+    const blocked = await submit();
+    expect(blocked?.status).toBe(409);
+    expect(await blocked?.text()).toContain("待确认");
+    expect(h.http).toHaveBeenCalledOnce();
+  });
+
+  it.each(["complete", "defer", "release"])(
+    "旧请求的 %s 不能影响下一窗口同键同正文的请求",
+    async (method) => {
+      const h = await setup(resend);
+      const repo = h.deps.idempotency;
+      const identity = {
+        tokenId: "device",
+        key: "key",
+        scope: "messages:send",
+        requestHash: "same",
+      };
+      const acquire = () => repo.acquire({ ...identity, now: h.now() });
+      const first = await acquire();
+      if (first.kind !== "acquired") throw new Error("First claim missing");
+      await repo.defer({ ...identity, ...first }, "resend:original");
+      const retry = await acquire();
+      expect(retry).toMatchObject({ kind: "acquired", retryBinding: "resend:original" });
+      if (retry.kind !== "acquired") throw new Error("Retry missing");
+      h.setNow("2026-12-02T10:00:00.001Z");
+      const next = await acquire();
+      if (next.kind !== "acquired") throw new Error("New claim missing");
+      const old = { ...identity, ...retry };
+      if (method === "complete") await repo.complete({ ...old, status: 201, responseJson: "old" });
+      if (method === "defer") await repo.defer(old, "resend:stale");
+      if (method === "release") await repo.release(old);
+      expect(await acquire()).toEqual({ kind: "in_progress" });
+      await repo.complete({ ...identity, ...next, status: 201, responseJson: "new" });
+      expect(await acquire()).toMatchObject({ kind: "replay", responseJson: "new" });
+    },
+  );
+
+  it("直发重试后只能清理自己保存的草稿版本，同一毫秒的修改也要保留", async () => {
+    const h = makeHarness();
+    const drafts = "/dashboard/api/mailbox/drafts";
+    const created = await h.dashReq(drafts, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(message),
+    });
+    const original = (await created?.json()) as { id: string; revision: string };
+    const path = `${drafts}/${original.id}`;
+    const updated = await h.dashReq(path, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ textBody: "修改后" }),
+    });
+    const saved = (await updated?.json()) as { revision: string };
+    const remove = (revision: string) =>
+      h.dashReq(path, { method: "DELETE", headers: { "If-Match": `"${revision}"` } });
+    expect((await remove(original.revision))?.status).toBe(412);
+    expect((await h.deps.drafts.get(original.id))?.textBody).toBe("修改后");
+    expect((await remove(saved.revision))?.status).toBe(200);
+    expect(await h.deps.drafts.get(original.id)).toBeNull();
+  });
+
+  it("回调只修正草稿会话时，自动清理仍能按保存版本删除", async () => {
+    const h = await setup({ ...resend, RESEND_WEBHOOK_SECRET: webhookSecret });
+    await h.store.save(makeMsg("sent", { direction: "outbound", threadId: "original" }), emailId);
+    const drafts = "/dashboard/api/mailbox/drafts";
+    const created = await h.dashReq(drafts, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...message, threadId: actual.slice(1, -1) }),
+    });
+    if (created?.status !== 201) throw new Error("创建草稿失败");
+    const { id, revision } = (await created.json()) as { id: string; revision: string };
+    expect((await webhook(h.env)).status).toBe(204);
+    expect((await h.deps.drafts.get(id))?.threadId).toBe("original");
+    const result = await h.dashReq(`${drafts}/${id}`, {
+      method: "DELETE",
+      headers: { "If-Match": `"${revision}"` },
+    });
+    expect(result?.status).toBe(200);
+    expect(await h.deps.drafts.get(id)).toBeNull();
+  });
+
+  it("清理前读取版本后又发生编辑，数据库仍拒绝删除", async () => {
+    const h = makeHarness();
+    const drafts = "/dashboard/api/mailbox/drafts";
+    const created = await h.dashReq(drafts, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(message),
+    });
+    if (created?.status !== 201) throw new Error("创建草稿失败");
+    const { id, revision } = (await created.json()) as { id: string; revision: string };
+    const get = h.deps.drafts.get.bind(h.deps.drafts);
+    vi.spyOn(h.deps.drafts, "get").mockImplementationOnce(async () => {
+      const before = await get(id);
+      await h.deps.drafts.update(id, { subject: "并发修改" }, h.now());
+      return before;
+    });
+    const result = await h.dashReq(`${drafts}/${id}`, {
+      method: "DELETE",
+      headers: { "If-Match": `"${revision}"` },
+    });
+    expect(result?.status).toBe(412);
+    expect((await get(id))?.subject).toBe("并发修改");
+  });
+
+  it.each([false, true])("发信期间另一设备修改的草稿和附件必须保留（重试 %s）", async (retry) => {
+    const h = await setup(resend);
+    const attachment = {
+      id: crypto.randomUUID(),
+      filename: "a.txt",
+      mimeType: "text/plain",
+      size: 1,
+    };
+    const r2Key = `draft-attachments/${attachment.id}`;
+    await h.deps.attachments.create({ ...attachment, r2Key, createdAt: h.now().toISOString() });
+    await h.r2.put(r2Key, new Uint8Array([97]));
+    const draft = await h.deps.drafts.create({ ...message, attachments: [attachment] }, h.now());
+    const submit = () =>
+      h.dashReq(`/dashboard/api/mailbox/drafts/${draft.id}/send`, { method: "POST", headers });
+    if (retry) {
+      h.http.mockRejectedValueOnce(new Error("timeout"));
+      expect((await submit())?.status).toBe(502);
+    }
+    h.http.mockImplementationOnce(async () => {
+      // 模拟两个设备的操作发生在同一毫秒。
+      await h.deps.drafts.update(draft.id, { textBody: "另一台设备的新正文" }, h.now());
+      return Response.json({ id: emailId });
+    });
+    expect((await submit())?.status).toBe(201);
+    expect((await submit())?.headers.get("X-Idempotency-Replayed")).toBe("true");
+    expect(await h.deps.drafts.get(draft.id)).toMatchObject({
+      textBody: "另一台设备的新正文",
+      attachments: [attachment],
+    });
+    expect(await h.deps.attachments.getMany([attachment.id])).toHaveLength(1);
+    expect(h.r2.objects.has(r2Key)).toBe(true);
+    expect(h.http).toHaveBeenCalledTimes(retry ? 2 : 1);
+  });
+
+  it("回调先到时发送响应与幂等重放均返回已归档的 Message-ID", async () => {
+    const h = await setup({ ...resend, RESEND_WEBHOOK_SECRET: webhookSecret });
+    expect((await webhook(h.env)).status).toBe(204);
+    h.http.mockResolvedValueOnce(Response.json({ id: emailId }));
+    const submit = () =>
+      h.dashReq("/dashboard/api/mailbox/messages/send", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(message),
+      });
+    const sent = await submit();
+    const replay = await submit();
+    expect(replay?.headers.get("X-Idempotency-Replayed")).toBe("true");
+    if (!sent) throw new Error("Missing response");
+    const { message: result } = (await sent.json()) as { message: MessageRecord };
+    const archived = await h.deps.mailbox.get(result.id);
+    expect(archived?.messageId).toBe(actual);
+    expect(result).toMatchObject({
+      messageId: actual,
+      threadId: archived?.threadId,
+      syncSeq: archived?.syncSeq,
+    });
+    expect(await replay?.json()).toEqual({ message: result });
+    expect(h.http).toHaveBeenCalledOnce();
+  });
+
+  it("并发重试只有一个能请求 Resend，重试不延长幂等窗口", async () => {
+    const h = await setup(resend);
+    const submit = () =>
+      h.dashReq("/dashboard/api/mailbox/messages/send", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(message),
+      });
+    h.http.mockResolvedValueOnce(new Response(null, { status: 409 }));
+    expect((await submit())?.status).toBe(502);
+    const expiry = () => h.db.prepare("SELECT expires_at FROM idempotency_keys").first();
+    const original = await expiry();
+    h.setNow("2026-12-01T11:00:00.000Z");
+    let concurrent: Response | null = null;
+    h.http.mockImplementationOnce(async () => {
+      concurrent = await submit();
+      return Response.json({ id: emailId });
+    });
+    expect((await submit())?.status).toBe(201);
+    expect(concurrent).toMatchObject({ status: 409 });
+    expect(await expiry()).toEqual(original);
+    expect(h.http).toHaveBeenCalledTimes(2);
+  });
+
+  it("无法记录未知结果时仍保留处理中状态，不允许切换服务补发", async () => {
+    const h = await setup({ ...resend, ...encryption });
+    vi.spyOn(h.deps.idempotency, "defer").mockRejectedValueOnce(new Error("write failed"));
+    const submit = () =>
+      h.dashReq("/dashboard/api/mailbox/messages/send", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(message),
+      });
+    h.http.mockRejectedValueOnce(new Error("timeout"));
+    expect((await submit())?.status).toBe(502);
+    await h.configure({ provider: "cloudflare", baseVersion: 0 });
+    expect((await submit())?.status).toBe(409);
+    expect(h.send).not.toHaveBeenCalled();
+  });
+
+  it("结果未知后，即使同账号重试被拒绝也不能释放首次投递记录", async () => {
+    const h = await setup({ ...resend, ...encryption });
+    const submit = () =>
+      h.dashReq("/dashboard/api/mailbox/messages/send", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(message),
+      });
+    h.http.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    expect((await submit())?.status).toBe(502);
+    h.http.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    expect((await submit())?.status).toBe(409);
+    await h.configure({ provider: "cloudflare", baseVersion: 0 });
+    expect((await submit())?.status).toBe(409);
+    expect(h.send).not.toHaveBeenCalled();
+  });
+
+  it("明确拒绝允许切换服务后重试，Cloudflare 结果未知时禁止重发", async () => {
+    const h = await setup({ ...resend, ...encryption });
+    const submit = () =>
+      h.dashReq("/dashboard/api/mailbox/messages/send", {
+        method: "POST",
+        headers,
+        body: JSON.stringify(message),
+      });
+    h.http.mockResolvedValueOnce(new Response(null, { status: 429 }));
+    expect((await submit())?.status).toBe(502);
+    await h.configure({ provider: "cloudflare", baseVersion: 0 });
+    h.send.mockRejectedValueOnce(new Error("timeout"));
+    expect((await submit())?.status).toBe(502);
+    expect((await submit())?.status).toBe(409);
+    expect(h.send).toHaveBeenCalledOnce();
+  });
+
+  it("草稿修改后不能用原键重试结果未知的发送", async () => {
+    const h = await setup(resend);
+    const draft = await h.deps.drafts.create(message, h.now());
+    const submit = () =>
+      h.dashReq(`/dashboard/api/mailbox/drafts/${draft.id}/send`, { method: "POST", headers });
+    h.http.mockResolvedValueOnce(Response.json({}));
+    expect((await submit())?.status).toBe(502);
+    await h.deps.drafts.update(draft.id, { subject: "changed" }, h.now());
+    expect((await submit())?.status).toBe(409);
+    expect(h.http).toHaveBeenCalledOnce();
+  });
+
+  it("发回复时父邮件因回调重新归组，落库和发送响应都采用最新会话", async () => {
+    const h = await setup({ ...resend, RESEND_WEBHOOK_SECRET: webhookSecret });
+    await h.store.save(makeMsg("sent", { direction: "outbound", threadId: "original" }), emailId);
+    const parent = makeMsg("aabbccdd", {
+      threadId: actual.slice(1, -1),
+      references: [actual],
+      inReplyTo: actual,
+    });
+    await h.store.save(parent);
+    expect((await h.deps.mailbox.get(parent.id))?.threadId).toBe(parent.threadId);
+    const childId = crypto.randomUUID();
+    h.http.mockImplementationOnce(async () => {
+      await webhook(h.env);
+      return Response.json({ id: childId });
+    });
+    const sent = await h.dashReq("/dashboard/api/mailbox/messages/send", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...message, replyToMessageId: parent.id }),
+    });
+    expect(sent?.status).toBe(201);
+    if (!sent) throw new Error("Missing send response");
+    const { message: reply } = (await sent.json()) as { message: MessageRecord };
+    expect((await h.deps.mailbox.get(parent.id))?.threadId).toBe("original");
+    expect((await h.deps.mailbox.get(reply.id))?.threadId).toBe("original");
+    expect(reply.threadId).toBe("original");
+    await webhook(h.env, {
+      type: "email.sent",
+      data: { email_id: childId, message_id: "<c@example.com>" },
+    });
+    expect(await h.deps.mailbox.getThread("original")).toHaveLength(3);
+  });
+
+  it.each([3, 4])(
+    "D1 仅迁移到 000%i 时授权前提示迁移，不影响默认 Cloudflare 发信",
+    async (version) => {
+      const h = await setup(encryption, version);
+      const start = await h.dashReq("/dashboard/api/outbound/resend/start", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ baseVersion: 0 }),
+      });
+      expect(h.http).not.toHaveBeenCalled();
+      expect(start?.status).toBe(503);
+      expect(await start?.text()).toMatch(/0004.*0005/);
+      expect(
+        (
+          await h.dashReq("/dashboard/api/mailbox/messages/send", {
+            method: "POST",
+            headers,
+            body: JSON.stringify(message),
+          })
+        )?.status,
+      ).toBe(201);
+      expect(h.send).toHaveBeenCalledOnce();
+    },
+  );
+
   it("签名 API 经 Resend 回复，保留同域发件人、收件人、回复头、附件和本地归档", async () => {
     const { store, createSignedClient, send, http, capabilities } = await setup(resend);
     const app = await createSignedClient();
@@ -1863,32 +2247,45 @@ describe("Resend 一次性授权", () => {
     },
   );
 
-  it("保存时版本冲突只回滚本次创建的资源，并保留并发写入", async () => {
-    const h = harness();
-    const { callback } = await h.start();
-    h.reply(grant);
-    h.domain();
-    h.reply({ data: [] });
-    h.reply({ id: hookId, signing_secret: hookSecret });
-    h.http.mockImplementationOnce(async () => {
-      await h.settings.save({ baseVersion: 0, provider: "resend", apiKey: "re_concurrent" });
-      return Response.json({ id: keyId, token: key });
-    });
-    h.reply({ deleted: true, id: keyId });
-    h.reply({ deleted: true, id: hookId });
-    h.http.mockResolvedValueOnce(new Response(null));
-    expect(await callback()).toContain("resend=conflict");
-    expect(h.paths().slice(-3)).toEqual([
-      `DELETE /api-keys/${keyId}`,
-      `DELETE /webhooks/${hookId}`,
-      "POST /oauth/revoke",
-    ]);
-    expect((await h.settings.read()).apiKey).toBe("re_concurrent");
-  });
+  it.each([
+    [200, { deleted: true, id: keyId }, "conflict"],
+    [200, { deleted: false, id: keyId }, "cleanup"],
+    [200, { deleted: true, id: domainId }, "cleanup"],
+    [202, { deleted: true, id: keyId }, "cleanup"],
+  ] as const)(
+    "保存冲突时只回滚新资源，核实密钥删除结果 %i %j",
+    async (status, deletion, result) => {
+      const h = harness();
+      const { callback } = await h.start();
+      h.reply(grant);
+      h.domain();
+      h.reply({ data: [] });
+      h.reply({ id: hookId, signing_secret: hookSecret });
+      h.http.mockImplementationOnce(async () => {
+        await h.settings.save({ baseVersion: 0, provider: "resend", apiKey: "re_concurrent" });
+        return Response.json({ id: keyId, token: key });
+      });
+      h.reply(deletion, status);
+      h.reply({ deleted: true, id: hookId });
+      h.http.mockResolvedValueOnce(new Response(null));
+      expect(await callback()).toContain(`resend=${result}`);
+      expect(h.paths().slice(-3)).toEqual([
+        `DELETE /api-keys/${keyId}`,
+        `DELETE /webhooks/${hookId}`,
+        "POST /oauth/revoke",
+      ]);
+      expect((await h.settings.read()).apiKey).toBe("re_concurrent");
+    },
+  );
 
-  it.each([true, false])(
-    "密钥创建失败，只清理刚创建的 Webhook（已有端点 %s）",
-    async (existing) => {
+  it.each([
+    [true, 429, "failed"],
+    [false, 429, "cleanup"],
+    [true, 500, "cleanup"],
+    [false, 500, "cleanup"],
+  ] as const)(
+    "密钥创建异常，只清理刚创建的 Webhook（已有端点 %s，状态 %i）",
+    async (existing, status, result) => {
       const h = harness();
       const { callback } = await h.start();
       h.reply(grant);
@@ -1901,10 +2298,10 @@ describe("Resend 一次性授权", () => {
         events: ["email.sent"],
         signing_secret: hookSecret,
       });
-      h.reply({ message: "provider failure" }, 500);
+      h.reply({ message: "provider failure" }, status);
       if (!existing) h.reply({ message: "could not remove" }, 500);
       h.http.mockResolvedValueOnce(new Response(null));
-      expect(await callback()).toContain(existing ? "resend=failed" : "resend=cleanup");
+      expect(await callback()).toContain(`resend=${result}`);
       expect(h.paths().filter((p) => p.startsWith("DELETE"))).toEqual(
         existing ? [] : [`DELETE /webhooks/${hookId}`],
       );
@@ -1912,6 +2309,183 @@ describe("Resend 一次性授权", () => {
       expect((await h.settings.read()).status.version).toBe(0);
     },
   );
+
+  it.each(["/oauth/token", "/webhooks", "/api-keys"])(
+    "POST %s 响应丢失，明确提示人工核查，不盲删未知资源",
+    async (path) => {
+      const h = harness();
+      const { callback } = await h.start();
+      if (path !== "/oauth/token") {
+        h.reply(grant);
+        h.domain();
+        h.reply({ data: [] });
+      }
+      if (path === "/api-keys") h.reply({ id: hookId, signing_secret: hookSecret });
+      h.http.mockRejectedValueOnce(new Error("private response lost"));
+      if (path === "/api-keys") h.reply({ deleted: true, id: hookId });
+      h.http.mockResolvedValueOnce(new Response(null));
+      const result = await callback();
+      expect(h.paths()).toContain(`POST ${path}`);
+      expect(result).not.toContain("private");
+      if (path === "/oauth/token") {
+        expect(result).toContain("revoke=failed");
+        expect(h.paths()).toHaveLength(2);
+      } else {
+        expect(result).toContain("resend=cleanup");
+        expect(h.paths().at(-1)).toBe("POST /oauth/revoke");
+      }
+      expect(h.paths().filter((p) => p.startsWith("DELETE"))).toEqual(
+        path === "/api-keys" ? [`DELETE /webhooks/${hookId}`] : [],
+      );
+      expect((await h.settings.read()).status.version).toBe(0);
+    },
+  );
+
+  it("跨会话并发授权，回滚不能删除另一次成功连接的 Webhook", async () => {
+    const h = harness();
+    const a = await h.start();
+    const b = await h.start();
+    let hookExists = false;
+    let attempts = 0;
+    let resume!: () => void;
+    let ready!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      ready = resolve;
+    });
+    const paused = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    h.http.mockImplementation(async (url, init) => {
+      const route = `${init?.method} ${new URL(String(url)).pathname}`;
+      switch (route) {
+        case "POST /oauth/token":
+          return Response.json(grant);
+        case "POST /oauth/revoke":
+          return new Response(null);
+        case "GET /domains":
+          return Response.json({
+            data: [{ name: "mydomain.com", status: "verified", id: domainId }],
+          });
+        case "GET /webhooks":
+          return Response.json({ data: hookExists ? [{ id: hookId, endpoint }] : [] });
+        case `GET /webhooks/${hookId}`:
+          return Response.json({
+            id: hookId,
+            endpoint,
+            status: "enabled",
+            events: ["email.sent"],
+            signing_secret: hookSecret,
+          });
+        case "POST /webhooks":
+          hookExists = true;
+          return Response.json({ id: hookId, signing_secret: hookSecret });
+        case `DELETE /webhooks/${hookId}`:
+          hookExists = false;
+          return Response.json({ object: "webhook", id: hookId, deleted: true });
+        case "POST /api-keys":
+          if (++attempts !== 1) return Response.json({ id: keyId, token: key });
+          ready();
+          await paused;
+          return new Response(null, { status: 429 });
+        default:
+          throw new Error(route);
+      }
+    });
+    const first = a.callback();
+    await waiting;
+    // 另一个 Worker 实例只共享 D1。
+    h.dashboardDeps.outbound = new OutboundSettings(h.db, "cloudflare", "", btoa("b".repeat(32)));
+    const second = await b.callback();
+    resume();
+    expect(await first).toContain("resend=failed");
+    expect(second).toContain("resend=conflict");
+    expect(attempts).toBe(1);
+    expect(hookExists).toBe(false);
+    const retry = await h.start();
+    expect(await retry.callback()).toContain("resend=connected");
+    expect(hookExists).toBe(true);
+    expect((await h.settings.read()).webhookSecret).toBe(hookSecret);
+    expect(h.paths().filter((path) => path === "POST /oauth/revoke")).toHaveLength(3);
+  });
+
+  it("回滚 DELETE 超时后隔离待删除 Webhook，锁过期也不能复用旧端点", async () => {
+    const h = harness();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const a = await h.start();
+      const b = await h.start();
+      h.reply(grant);
+      h.domain();
+      h.reply({ data: [] });
+      h.reply({ id: hookId, signing_secret: hookSecret });
+      h.reply({}, 429);
+      h.http.mockRejectedValueOnce(new Error("DELETE timeout"));
+      h.http.mockResolvedValueOnce(new Response(null));
+      expect(await a.callback()).toContain("resend=cleanup");
+      expect(h.paths()).toContain(`DELETE /webhooks/${hookId}`);
+      h.reply(grant);
+      h.http.mockResolvedValueOnce(new Response(null));
+      expect(await b.callback()).toContain("resend=conflict");
+      expect(h.paths().filter((p) => p === "GET /webhooks")).toHaveLength(1);
+      vi.setSystemTime(Date.now() + 301_000);
+      // DELETE 已被远端接受，但列表仍返回旧端点。
+      const c = await h.start();
+      h.reply(grant);
+      h.domain();
+      h.reply({ data: [{ id: hookId, endpoint }] });
+      h.http.mockResolvedValueOnce(new Response(null));
+      expect(await c.callback()).toContain("resend=cleanup");
+      expect(h.paths().filter((p) => p === "POST /api-keys")).toHaveLength(1);
+      expect((await h.settings.read()).status.version).toBe(0);
+      // 删除生效后重新创建的端点不受影响。
+      const d = await h.start();
+      h.reply(grant);
+      h.domain();
+      h.reply({ data: [] });
+      h.reply({ id: crypto.randomUUID(), signing_secret: hookSecret });
+      h.reply({ id: keyId, token: key });
+      h.http.mockResolvedValueOnce(new Response(null));
+      expect(await d.callback()).toContain("resend=connected");
+      expect((await h.settings.read()).webhookSecret).toBe(hookSecret);
+      expect(h.paths().filter((p) => p === "POST /oauth/revoke")).toHaveLength(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("过期的授权操作不能删除后来者持有的锁", async () => {
+    const h = harness();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const first = await h.settings.lockSetup();
+      expect(first?.active()).toBe(true);
+      vi.setSystemTime(Date.now() + 301_000);
+      const next = await h.settings.lockSetup();
+      expect(next?.active()).toBe(true);
+      expect(first?.active()).toBe(false);
+      await first?.release();
+      expect(await h.settings.lockSetup()).toBeNull();
+      await next?.release();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("令牌交换明确被拒时不误报授权残留", async () => {
+    const h = harness();
+    const { callback } = await h.start();
+    h.reply({ error: "invalid_grant" }, 400);
+    expect(await callback()).toBe("/dashboard/settings?section=outbound&resend=failed");
+    expect(h.paths()).toEqual(["POST /oauth/register", "POST /oauth/token"]);
+  });
+
+  it("授权期间 D1 缺失回调表时不再交换令牌", async () => {
+    const h = harness();
+    const { callback } = await h.start();
+    await h.db.prepare("DROP TABLE resend_deliveries").run();
+    expect(await callback()).toContain("resend=migration");
+    expect(h.paths()).toEqual(["POST /oauth/register"]);
+  });
 
   it("没有刷新令牌时不创建任何资源，并提示检查授权", async () => {
     const h = harness();

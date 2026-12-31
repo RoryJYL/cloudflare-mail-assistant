@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { encodeBase64Url, sha256Base64Url } from "../api/request-signing";
 import { domainOf } from "../lib/address";
-import { RESEND_API, resendRequest, setupResend } from "../outbound/resend-setup";
+import { RESEND_API, resendRequest, SetupError, setupResend } from "../outbound/resend-setup";
 import { isLoopback, type ResendResult } from "../outbound/schema";
 import type { OutboundSettings } from "../outbound/settings";
 import { type AccessIdentity, readCookie } from "./access";
@@ -45,6 +45,8 @@ async function start(request: Request, ctx: Context) {
     .strictObject({ baseVersion: z.number().int().nonnegative() })
     .safeParse(await readJson(request));
   if (!input.success) throw new BadRequest("Invalid version");
+  if (!(await ctx.settings.setupReady()))
+    return json({ error: "migration", migrations: ["0004", "0005"] }, 503);
   const { status } = await ctx.settings.read();
   if (status.version !== input.data.baseVersion)
     return json({ error: "conflict", latest: null }, 409);
@@ -114,12 +116,19 @@ async function revoke(pending: Session, token: string) {
 }
 
 async function finish(ctx: Context, pending: Session, code: string) {
-  const tokens = await oauth("/oauth/token", pending, {
-    grant_type: "authorization_code",
-    redirect_uri: ctx.url.origin + CALLBACK,
-    code_verifier: pending.verifier,
-    code,
-  });
+  if (!(await ctx.settings.setupReady())) return redirect(ctx.url, "migration");
+  let tokens: unknown;
+  try {
+    tokens = await oauth("/oauth/token", pending, {
+      grant_type: "authorization_code",
+      redirect_uri: ctx.url.origin + CALLBACK,
+      code_verifier: pending.verifier,
+      code,
+    });
+  } catch (error) {
+    // 只有明确拒绝才能排除授权已经签发。没有 refresh_token 时无法代用户撤销。
+    return redirect(ctx.url, "failed", error instanceof SetupError);
+  }
   const refresh = z.object({ refresh_token: z.string().min(1) }).safeParse(tokens);
   if (!refresh.success) return redirect(ctx.url, "failed", false);
   let result: ResendResult = "failed";

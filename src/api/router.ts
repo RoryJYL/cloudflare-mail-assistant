@@ -1,6 +1,6 @@
 import { ClassificationError } from "../classify/runtime";
 import { handlePolicyApi, type PolicyApiDeps } from "../dashboard/policy-api";
-import type { ApiScope, DraftAttachment, MessageRecord } from "../domain/types";
+import type { ApiScope, DraftAttachment, DraftRecord, MessageRecord } from "../domain/types";
 import type { GlanceRepository } from "../glance/repository";
 import { attachTodoSources, GlanceModelError, type GlanceService } from "../glance/service";
 import { domainOf } from "../lib/address";
@@ -53,7 +53,7 @@ import {
   UpdateDraftSchema,
   UpsertDeviceSchema,
 } from "./schemas";
-import { sendOutboundMail } from "./send-service";
+import { DeliveryUnknown, type SendMailInput, sendOutboundMail } from "./send-service";
 
 export interface V1RawStorage {
   get(key: string): Promise<ReadableStream | null>;
@@ -305,14 +305,9 @@ async function dispatch(
 
   if (route === "/messages/send" && method === "POST") {
     requireScope(principal, "mail:send");
-    return withIdempotency(request, bodyBytes, principal.id, "messages:send", deps, async (key) => {
-      const body = parseOrThrow(SendMailSchema, readJson(request, bodyBytes));
-      const record = await sendOutboundMail(
-        { ...body, idempotencyKey: key },
-        await makeSendDeps(deps),
-      );
-      return { status: 201, data: { message: toV1DetailDto(record) } };
-    });
+    return sendWithIdempotency(request, bodyBytes, principal.id, "messages:send", deps, async () =>
+      parseOrThrow(SendMailSchema, readJson(request, bodyBytes)),
+    );
   }
 
   // --- Single Message Routes ---
@@ -616,7 +611,7 @@ async function dispatch(
     requireScope(principal, "mail:write");
     const body = parseOrThrow(CreateDraftSchema, readJson(request, bodyBytes));
     const existing = body.id ? await deps.drafts.get(body.id) : null;
-    if (existing) return apiJson(existing);
+    if (existing) return savedDraftResponse(existing);
     const attachments = body.attachmentIds
       ? await resolveDraftAttachments(body.attachmentIds, deps)
       : undefined;
@@ -628,7 +623,7 @@ async function dispatch(
       },
       deps.now(),
     );
-    return apiJson(draft, 201);
+    return savedDraftResponse(draft, 201);
   }
 
   const draftMatch = /^\/drafts\/([^/]+)(?:\/(send|ai-polish))?$/.exec(route);
@@ -670,14 +665,18 @@ async function dispatch(
         deps.now(),
       );
       if (!updated) throw new ApiError(404, "NOT_FOUND", "草稿不存在");
-      return apiJson(updated);
+      return savedDraftResponse(updated);
     }
 
     if (!sub && method === "DELETE") {
       requireScope(principal, "mail:write");
       const existing = await deps.drafts.get(draftId);
       if (!existing) throw new ApiError(404, "NOT_FOUND", "草稿不存在");
-      await deps.drafts.delete(draftId);
+      const match = request.headers.get("If-Match");
+      const changed = match !== null && match !== `"${await draftRevision(existing)}"`;
+      if (changed || !(await deps.drafts.deleteIfUnchanged(existing))) {
+        throw new ApiError(match === null ? 409 : 412, "CONFLICT", "草稿已修改，已取消删除");
+      }
       if (existing.attachments.length) {
         scheduleAttachmentCleanup(
           deps,
@@ -689,13 +688,13 @@ async function dispatch(
 
     if (sub === "send" && method === "POST") {
       requireScope(principal, "mail:send");
-      return withIdempotency(
+      return sendWithIdempotency(
         request,
         bodyBytes,
         principal.id,
         `drafts:send:${draftId}`,
         deps,
-        async (key) => {
+        async () => {
           const draft = await deps.drafts.get(draftId);
           if (!draft) throw new ApiError(404, "NOT_FOUND", "草稿不存在");
           if (!draft.to.length) {
@@ -704,30 +703,25 @@ async function dispatch(
           if (!draft.subject.trim()) {
             throw new ApiError(422, "VALIDATION_ERROR", "草稿缺少主题");
           }
-          const record = await sendOutboundMail(
-            {
-              ...(draft.fromAddress
-                ? {
-                    from: {
-                      address: draft.fromAddress,
-                      ...(draft.fromName ? { name: draft.fromName } : {}),
-                    },
-                  }
-                : {}),
-              to: draft.to,
-              cc: draft.cc,
-              bcc: draft.bcc,
-              subject: draft.subject,
-              textBody: draft.textBody,
-              htmlBody: draft.htmlBody,
-              replyToMessageId: draft.replyToMessageId,
-              attachmentIds: draft.attachments.map((a) => a.id),
-              draftId: draft.id,
-              idempotencyKey: key,
-            },
-            await makeSendDeps(deps),
-          );
-          return { status: 201, data: { message: toV1DetailDto(record) } };
+          return {
+            ...(draft.fromAddress
+              ? {
+                  from: {
+                    address: draft.fromAddress,
+                    ...(draft.fromName ? { name: draft.fromName } : {}),
+                  },
+                }
+              : {}),
+            to: draft.to,
+            cc: draft.cc,
+            bcc: draft.bcc,
+            subject: draft.subject,
+            textBody: draft.textBody,
+            htmlBody: draft.htmlBody,
+            replyToMessageId: draft.replyToMessageId,
+            attachmentIds: draft.attachments.map((a) => a.id),
+            draft,
+          };
         },
       );
     }
@@ -1024,6 +1018,15 @@ async function makeSendDeps(deps: V1ApiDeps) {
   };
 }
 
+// 与原子删除保持一致。保留同一毫秒内的编辑，忽略 Webhook 对 threadId 的修正。
+function draftRevision({ threadId: _threadId, ...snapshot }: DraftRecord) {
+  return sha256Base64Url(JSON.stringify(snapshot));
+}
+
+async function savedDraftResponse(draft: DraftRecord, status = 200) {
+  return apiJson({ ...draft, revision: await draftRevision(draft) }, status);
+}
+
 async function resolveDraftAttachments(
   ids: readonly string[],
   deps: V1ApiDeps,
@@ -1119,37 +1122,38 @@ async function upsertSenderRuleWithRetry(args: {
   throw new ApiError(409, "CONFLICT", "规则配置正在被并发修改，请稍后重试");
 }
 
-async function withIdempotency(
+async function sendWithIdempotency(
   request: Request,
   bodyBytes: Uint8Array,
   tokenId: string,
   scope: string,
   deps: V1ApiDeps,
-  fn: (idempotencyKey?: string) => Promise<{ status: number; data: unknown }>,
+  getInput: () => Promise<SendMailInput>,
 ): Promise<Response> {
+  const send = async (idempotencyKey?: string, attempt?: SendMailInput["attempt"]) => {
+    const input = await getInput();
+    const record = await sendOutboundMail(
+      { ...input, idempotencyKey, attempt },
+      await makeSendDeps(deps),
+    );
+    return { message: toV1DetailDto(record) };
+  };
   const key = request.headers.get("idempotency-key")?.trim();
-  if (!key) {
-    const result = await fn();
-    return apiJson(result.data, result.status);
-  }
+  if (!key) return apiJson(await send(), 201);
   if (key.length > 128) {
     throw new ApiError(400, "BAD_REQUEST", "Idempotency-Key 长度不能超过 128");
   }
 
   const requestHash = await sha256Base64Url(bodyBytes);
-  const acquired = await deps.idempotency.acquire({
-    tokenId,
-    scope,
-    key,
-    requestHash,
-    now: deps.now(),
-  });
+  const identity = { tokenId, scope, key, requestHash };
+  const acquired = await deps.idempotency.acquire({ ...identity, now: deps.now() });
 
+  if (acquired.kind === "delivery_unknown") throw new DeliveryUnknown(null, 409);
   if (acquired.kind === "payload_mismatch") {
     throw new ApiError(
       422,
       "VALIDATION_ERROR",
-      "该 Idempotency-Key 已绑定不同的请求内容，请更换新的幂等键",
+      "该 Idempotency-Key 已绑定不同的请求内容，请先确认原请求的发送状态",
       { reason: "IDEMPOTENCY_PAYLOAD_MISMATCH" },
     );
   }
@@ -1169,25 +1173,35 @@ async function withIdempotency(
     });
   }
 
-  let result: { status: number; data: unknown };
+  const claim = { ...identity, ...acquired };
+  let result: Awaited<ReturnType<typeof send>>;
   try {
     // 上游与 D1 按同一范围去重，避免暴露设备身份或客户端原始键。
     const scopedKey = await sha256Base64Url(JSON.stringify([tokenId, scope, key]));
-    result = await fn(scopedKey);
+    result = await send(scopedKey, acquired);
   } catch (err) {
-    await deps.idempotency.release(tokenId, scope, key).catch(() => undefined);
+    // 原请求可能已经投递。后续重试被拒绝、配置失效或草稿被修改都不能解除绑定。
+    if (acquired.retryBinding || err instanceof DeliveryUnknown) {
+      const unknown =
+        err instanceof DeliveryUnknown
+          ? err
+          : new DeliveryUnknown(acquired.retryBinding ?? null, 409);
+      await deps.idempotency
+        .defer(claim, acquired.retryBinding ?? unknown.retryBinding)
+        .catch(() => deps.logger.error("idempotency_defer_failed", { scope }));
+      throw unknown;
+    }
+    await deps.idempotency.release(claim).catch(() => undefined);
     throw err;
   }
 
-  const serialized = JSON.stringify(result.data);
+  const serialized = JSON.stringify(result);
   // 操作已成功（邮件可能已发出）：记录失败也要返回成功结果，不能让客户端误以为需要重试。
   // 未完成的键会保持 in_progress 直到过期，期间重试得到 409 而不是重复发信。
   await deps.idempotency
     .complete({
-      tokenId,
-      scope,
-      key,
-      status: result.status,
+      ...claim,
+      status: 201,
       responseJson: serialized,
     })
     .catch((err: unknown) => {
@@ -1195,7 +1209,7 @@ async function withIdempotency(
     });
 
   return new Response(serialized, {
-    status: result.status,
+    status: 201,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       ...apiHeaders(),

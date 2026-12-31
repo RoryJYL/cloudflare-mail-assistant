@@ -1,7 +1,8 @@
+import { sha256Base64Url } from "../api/request-signing";
 import type { MailAddress } from "../domain/types";
 import { toBase64 } from "../lib/base64";
 import { singleLine } from "../lib/text";
-import type { Mailer, MailSendResult, OutgoingMail } from "../ports";
+import { type Mailer, MailRejected, type MailSendResult, type OutgoingMail } from "../ports";
 
 function mailbox({ name, address }: MailAddress): string {
   const display = singleLine(name ?? "");
@@ -32,15 +33,21 @@ function payload(mail: OutgoingMail) {
 // 上游错误可能包含收件人、邮件内容等，不能直接写到日志或返回客户端。
 function sendError(status: number): Error {
   if (status === 401 || status === 403) {
-    return new Error(`Resend 拒绝发信（${status}），请检查 API Key 权限和发件域名验证`);
+    return new MailRejected(`Resend 拒绝发信（${status}），请检查 API Key 权限和发件域名验证`);
   }
-  if (status === 429) return new Error("Resend 已达发送频率或额度限制（429）");
-  if (status === 409) return new Error("Resend 幂等键冲突（409），请先确认原请求的发送状态");
+  if (status === 429) return new MailRejected("Resend 已达发送频率或额度限制（429）");
+  if ([400, 404, 405, 413, 415, 422].includes(status))
+    return new MailRejected(`Resend 拒绝发信（HTTP ${status}）`);
   return new Error(`Resend 发信失败（HTTP ${status}）`);
 }
 
 export class ResendMailer implements Mailer {
   constructor(private readonly apiKey: string) {}
+
+  async retryBinding(mail: OutgoingMail) {
+    // 发信权限的 Key 不能查询团队 ID。凭据轮换后无法证明账号相同，保守阻止重发。
+    return `resend:${await sha256Base64Url(JSON.stringify([this.apiKey, payload(mail)]))}`;
+  }
 
   async send(mail: OutgoingMail): Promise<MailSendResult> {
     const body = JSON.stringify(payload(mail));

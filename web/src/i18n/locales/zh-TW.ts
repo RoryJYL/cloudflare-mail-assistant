@@ -428,7 +428,8 @@ export const zhTW: TranslationDict = {
       manual: "手動輸入 API Key",
       pending: "請先儲存或清除尚未提交的內容，再連接 Resend。",
       https: "請從公開的 HTTPS 網址開啟系統設定。",
-      revokeFailed: "無法確認授權已撤銷，請到 Resend 檢查並撤銷 Cloudflare Mail 的授權。",
+      revokeFailed:
+        "無法確認授權已撤銷。請前往 Resend 檢查並撤銷 Cloudflare Mail 的 Full access 授權。",
       result: {
         connected: "已啟用 Resend 寄信，Webhook 已設定。",
         local: "已在本機啟用 Resend 寄信。請在公開的 HTTPS 環境重新連接以設定 Webhook。",
@@ -439,9 +440,11 @@ export const zhTW: TranslationDict = {
         domain: "所選團隊尚未驗證此寄件網域或未啟用寄信。請檢查網域和團隊後再試。",
         hook: "目前網址已有 Webhook。請在 Resend 中啟用並訂閱 email.sent，再重新連接。",
         limit: "Resend 的 Webhook 名額已用完。現有端點未更動，可手動輸入 API Key 僅啟用寄信。",
-        conflict: "寄信設定已在其他頁面更新，請確認後重新連接。",
-        failed: "自動設定未完成，請重試或手動輸入 API Key。",
-        cleanup: "設定失敗，部分新建資源未能清除。請在 Resend 檢查本次建立的金鑰和 Webhook。",
+        conflict: "其他自動設定正在進行或寄信設定已更新。請稍後檢查目前的設定。",
+        migration: "請先套用 D1 遷移 0004 和 0005，再連接 Resend。",
+        failed: "自動設定未完成，請檢查 Resend 的授權和設定。",
+        cleanup:
+          "無法確認資源已清除。請先在 Resend 檢查本次建立的 API Key 和 Webhook，確認後再重試。",
       },
       description:
         "用於網頁和 API 的新郵件、回覆及草稿寄送。收信、摘要和轉寄仍由 Cloudflare 處理。",

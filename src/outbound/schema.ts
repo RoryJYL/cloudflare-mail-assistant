@@ -52,6 +52,7 @@ export const ResendResult = z.enum([
   "hook",
   "limit",
   "conflict",
+  "migration",
   "failed",
   "cleanup",
 ]);

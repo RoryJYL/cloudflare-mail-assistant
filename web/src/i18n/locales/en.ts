@@ -438,7 +438,7 @@ export const en: TranslationDict = {
       pending: "Save or clear your pending changes before connecting.",
       https: "Open settings on your public HTTPS site.",
       revokeFailed:
-        "We couldn’t confirm revocation. Check Resend and revoke the Cloudflare Mail grant.",
+        "Revocation could not be confirmed. Check Resend and revoke the Cloudflare Mail Full access grant.",
       result: {
         connected: "Resend is enabled and the webhook is configured.",
         local:
@@ -452,10 +452,12 @@ export const en: TranslationDict = {
         hook: "Enable the existing webhook for this URL and subscribe to email.sent in Resend, then reconnect.",
         limit:
           "Your Resend webhook limit is reached. Existing endpoints are unchanged. Enter a key manually for sending only.",
-        conflict: "Sending settings changed in another tab. Review them and reconnect.",
-        failed: "Setup did not finish. Try again or enter an API key manually.",
+        conflict:
+          "Another setup is in progress or sending settings have changed. Check the current settings shortly.",
+        migration: "Apply D1 migrations 0004 and 0005 before connecting Resend.",
+        failed: "Setup did not finish. Check your Resend authorization and settings.",
         cleanup:
-          "Setup failed and cleanup was incomplete. Check Resend for the new key and webhook.",
+          "Cleanup could not be confirmed. Check Resend for the new API key and webhook before retrying.",
       },
       description:
         "Applies to new messages, replies and drafts sent from the dashboard and API. Cloudflare still handles incoming mail, summaries and forwarding.",
